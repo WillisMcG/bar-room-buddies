@@ -196,6 +196,79 @@ export interface SyncMeta {
   value: string;
 }
 
+export interface PendingDelete {
+  key: string;    // `${table}:${id}`
+  table: string;
+  id: string;
+}
+
+// ---------- System Game Types ----------
+
+// Fixed IDs, matching the rows in Supabase, so every device and the server agree
+const SYSTEM_GAME_TYPES: LocalGameType[] = [
+  {
+    id: '22acd847-51b5-43f4-98c0-ebff66f23a51',
+    name: '8-Ball',
+    win_condition_type: 'race',
+    rules_notes: 'Standard 8-ball rules. Pocket your group (solids or stripes) then the 8-ball.',
+    default_format_target: 5,
+  },
+  {
+    id: 'f9b74ca6-316e-4abf-960b-c55c388fb633',
+    name: '9-Ball',
+    win_condition_type: 'race',
+    rules_notes: 'Balls must be pocketed in numerical order (1-9). The player who legally pockets the 9-ball wins.',
+    default_format_target: 7,
+  },
+  {
+    id: 'c6a5e65f-35b2-4251-984a-15962157432b',
+    name: '10-Ball',
+    win_condition_type: 'race',
+    rules_notes: 'Call-shot version of 9-ball using balls 1-10. Must call every shot.',
+    default_format_target: 7,
+  },
+  {
+    id: '42e63c45-5a73-4bf8-88a7-5a2deec93f29',
+    name: 'Straight Pool (14.1)',
+    win_condition_type: 'points',
+    rules_notes: 'Call-shot game. Each legally pocketed ball is 1 point. Play to an agreed-upon score.',
+    default_format_target: 100,
+  },
+].map((t) => ({
+  ...t,
+  win_condition_type: t.win_condition_type as LocalGameType['win_condition_type'],
+  is_system: true,
+  created_by: null,
+  default_format: 'race_to' as const,
+  synced: true,
+}));
+
+// ---------- One database per account ----------
+
+const DB_NAME = 'BarRoomBuddiesDB';
+const ACCOUNT_KEY = 'brb_account';
+const LEGACY_ACCOUNT_KEY = 'brb_legacy_account';
+
+function currentDbName(): string {
+  if (typeof window === 'undefined') return DB_NAME;
+  const account = window.localStorage.getItem(ACCOUNT_KEY);
+  if (!account || account === window.localStorage.getItem(LEGACY_ACCOUNT_KEY)) return DB_NAME;
+  return `${DB_NAME}_${account}`;
+}
+
+/**
+ * Select the signed-in account's local database. Returns false if the page has
+ * to reload because a different one is open. The original, unnamed database
+ * goes to the first account that signs in after this was introduced.
+ */
+export function selectAccountDatabase(userId: string): boolean {
+  if (!window.localStorage.getItem(LEGACY_ACCOUNT_KEY)) {
+    window.localStorage.setItem(LEGACY_ACCOUNT_KEY, userId);
+  }
+  window.localStorage.setItem(ACCOUNT_KEY, userId);
+  return db.name === currentDbName();
+}
+
 // ---------- Database Class ----------
 
 class BarRoomBuddiesDB extends Dexie {
@@ -212,9 +285,10 @@ class BarRoomBuddiesDB extends Dexie {
   tournamentMatches!: EntityTable<LocalTournamentMatch, 'id'>;
   tournamentGames!: EntityTable<LocalTournamentGame, 'id'>;
   teams!: EntityTable<LocalTeam, 'id'>;
+  pendingDeletes!: EntityTable<PendingDelete, 'key'>;
 
   constructor() {
-    super('BarRoomBuddiesDB');
+    super(currentDbName());
 
     this.version(1).stores({
       profiles: 'id, email, display_name, is_local, device_id, merged_into, synced',
@@ -340,6 +414,35 @@ class BarRoomBuddiesDB extends Dexie {
       tournamentGames: 'id, tournament_match_id, game_number, winner_id, synced',
       teams: 'id, [player_1_id+player_2_id], player_1_id, player_2_id, venue_id, synced',
     });
+
+    // v8: Track deletions for sync; give system game types their fixed IDs
+    this.version(8).stores({
+      pendingDeletes: 'key',
+    }).upgrade(async tx => {
+      const fixedIds = new Map(SYSTEM_GAME_TYPES.map(t => [t.name, t.id]));
+      const newIds = new Map<string, string>();
+      for (const t of await tx.table('gameTypes').toArray()) {
+        const fixedId = t.is_system && fixedIds.get(t.name);
+        if (fixedId && fixedId !== t.id) newIds.set(t.id, fixedId);
+      }
+      for (const name of ['matches', 'sessions', 'tournaments']) {
+        await tx.table(name).toCollection().modify(row => {
+          row.game_type_id = newIds.get(row.game_type_id) ?? row.game_type_id;
+        });
+      }
+      await tx.table('gameTypes').bulkDelete(Array.from(newIds.keys()));
+      await tx.table('gameTypes').bulkPut(SYSTEM_GAME_TYPES);
+    });
+
+    // Any local edit needs uploading, unless it came from the server or is
+    // the sync engine marking a record as uploaded
+    for (const table of this.tables) {
+      if (!table.schema.idxByName.synced) continue;
+      table.hook('updating', (changes, _key, _row, tx) => {
+        if ('synced' in changes || (tx as any).fromServer) return undefined;
+        return { synced: false };
+      });
+    }
   }
 }
 
@@ -370,76 +473,9 @@ export function seedSystemGameTypes(): Promise<void> {
 }
 
 async function _doSeedSystemGameTypes() {
-  // First, deduplicate any existing system types (cleanup from race conditions)
-  const allTypes = await db.gameTypes.toArray();
-  const systemTypes = allTypes.filter(t => t.is_system);
-
-  // Remove duplicates: keep only the first of each name
-  const seen = new Set<string>();
-  const toDelete: string[] = [];
-  for (const t of systemTypes) {
-    if (seen.has(t.name)) {
-      toDelete.push(t.id);
-    } else {
-      seen.add(t.name);
-    }
-  }
-  if (toDelete.length > 0) {
-    await db.gameTypes.bulkDelete(toDelete);
-  }
-
-  // Check which system types are missing and only add those
-  const existingNames = new Set(systemTypes.map(t => t.name));
-
-  const requiredTypes: LocalGameType[] = [
-    {
-      id: crypto.randomUUID(),
-      name: '8-Ball',
-      is_system: true,
-      win_condition_type: 'race',
-      created_by: null,
-      rules_notes: 'Standard 8-ball rules. Pocket your group (solids or stripes) then the 8-ball.',
-      default_format: 'race_to',
-      default_format_target: 5,
-      synced: false,
-    },
-    {
-      id: crypto.randomUUID(),
-      name: '9-Ball',
-      is_system: true,
-      win_condition_type: 'race',
-      created_by: null,
-      rules_notes: 'Balls must be pocketed in numerical order (1-9). The player who legally pockets the 9-ball wins.',
-      default_format: 'race_to',
-      default_format_target: 7,
-      synced: false,
-    },
-    {
-      id: crypto.randomUUID(),
-      name: '10-Ball',
-      is_system: true,
-      win_condition_type: 'race',
-      created_by: null,
-      rules_notes: 'Call-shot version of 9-ball using balls 1-10. Must call every shot.',
-      default_format: 'race_to',
-      default_format_target: 7,
-      synced: false,
-    },
-    {
-      id: crypto.randomUUID(),
-      name: 'Straight Pool (14.1)',
-      is_system: true,
-      win_condition_type: 'points',
-      created_by: null,
-      rules_notes: 'Call-shot game. Each legally pocketed ball is 1 point. Play to an agreed-upon score.',
-      default_format: 'race_to',
-      default_format_target: 100,
-      synced: false,
-    },
-  ];
-
-  const missing = requiredTypes.filter(t => !existingNames.has(t.name));
+  const existing = new Set(await db.gameTypes.toCollection().primaryKeys());
+  const missing = SYSTEM_GAME_TYPES.filter(t => !existing.has(t.id));
   if (missing.length > 0) {
-    await db.gameTypes.bulkAdd(missing);
+    await db.gameTypes.bulkPut(missing);
   }
 }

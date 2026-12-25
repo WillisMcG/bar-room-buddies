@@ -9,6 +9,8 @@ import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import Modal from '@/components/ui/Modal';
 import Input from '@/components/ui/Input';
+import { useSyncVersion } from '@/hooks/useSync';
+import { deleteRecord } from '@/lib/sync/local-store';
 import { db, getDeviceId } from '@/lib/db/dexie';
 import type { LocalSession, LocalSessionGame, LocalProfile, LocalGameType, LocalTeam, MatchMode } from '@/lib/db/dexie';
 import { v4 as uuidv4 } from 'uuid';
@@ -38,6 +40,7 @@ function TallyMarks({ count }: { count: number }) {
 
 export default function SessionPage() {
   const params = useParams();
+  const syncVersion = useSyncVersion();
   const router = useRouter();
   const sessionId = params.id as string;
 
@@ -110,7 +113,7 @@ export default function SessionPage() {
 
   useEffect(() => {
     loadSession();
-  }, [loadSession]);
+  }, [loadSession, syncVersion]);
 
   // Compute wins per player (singles) or per team (doubles)
   const winCounts = useMemo(() => {
@@ -337,7 +340,7 @@ export default function SessionPage() {
       });
     }
 
-    await db.sessionGames.delete(lastGame.id);
+    await deleteRecord('sessionGames', lastGame.id);
     await loadSession();
   };
 

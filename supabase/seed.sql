@@ -23,29 +23,3 @@ VALUES
   ('avatars', 'avatars', true, 5242880, ARRAY['image/jpeg', 'image/png', 'image/gif', 'image/webp']),
   ('venue-logos', 'venue-logos', true, 5242880, ARRAY['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml'])
 ON CONFLICT (id) DO NOTHING;
-
--- Storage policies for avatars bucket
-CREATE POLICY IF NOT EXISTS "avatars_public_read" ON storage.objects
-  FOR SELECT USING (bucket_id = 'avatars');
-
-CREATE POLICY IF NOT EXISTS "avatars_auth_insert" ON storage.objects
-  FOR INSERT WITH CHECK (bucket_id = 'avatars' AND auth.role() = 'authenticated');
-
-CREATE POLICY IF NOT EXISTS "avatars_auth_update" ON storage.objects
-  FOR UPDATE USING (bucket_id = 'avatars' AND auth.role() = 'authenticated');
-
-CREATE POLICY IF NOT EXISTS "avatars_auth_delete" ON storage.objects
-  FOR DELETE USING (bucket_id = 'avatars' AND auth.role() = 'authenticated');
-
--- Storage policies for venue-logos bucket
-CREATE POLICY IF NOT EXISTS "venue_logos_public_read" ON storage.objects
-  FOR SELECT USING (bucket_id = 'venue-logos');
-
-CREATE POLICY IF NOT EXISTS "venue_logos_auth_insert" ON storage.objects
-  FOR INSERT WITH CHECK (bucket_id = 'venue-logos' AND auth.role() = 'authenticated');
-
-CREATE POLICY IF NOT EXISTS "venue_logos_auth_update" ON storage.objects
-  FOR UPDATE USING (bucket_id = 'venue-logos' AND auth.role() = 'authenticated');
-
-CREATE POLICY IF NOT EXISTS "venue_logos_auth_delete" ON storage.objects
-  FOR DELETE USING (bucket_id = 'venue-logos' AND auth.role() = 'authenticated');

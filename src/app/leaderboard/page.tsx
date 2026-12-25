@@ -9,6 +9,7 @@ import Avatar from '@/components/ui/Avatar';
 import EmptyState from '@/components/ui/EmptyState';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSyncVersion } from '@/hooks/useSync';
 import { db } from '@/lib/db/dexie';
 import { getWinPercentage } from '@/lib/utils';
 import type { LocalProfile, LocalGameType } from '@/lib/db/dexie';
@@ -26,6 +27,7 @@ type TimePeriod = 'all' | '30' | '90';
 export default function LeaderboardPage() {
   const { venue } = useTheme();
   const { venueId } = useAuth();
+  const syncVersion = useSyncVersion();
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [gameTypes, setGameTypes] = useState<LocalGameType[]>([]);
   const [selectedGameType, setSelectedGameType] = useState<string>('all');
@@ -38,7 +40,7 @@ export default function LeaderboardPage() {
       setGameTypes(types);
     };
     loadGameTypes();
-  }, []);
+  }, [syncVersion]);
 
   useEffect(() => {
     const loadLeaderboard = async () => {
@@ -159,7 +161,7 @@ export default function LeaderboardPage() {
     };
 
     loadLeaderboard();
-  }, [selectedGameType, timePeriod, venueId]);
+  }, [selectedGameType, timePeriod, venueId, syncVersion]);
 
   const getRankStyle = (rank: number) => {
     if (rank === 0) return 'text-yellow-500';

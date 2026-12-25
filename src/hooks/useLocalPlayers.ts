@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { deleteRecord } from '@/lib/sync/local-store';
 import { db, getDeviceId } from '@/lib/db/dexie';
 import type { LocalProfile } from '@/lib/db/dexie';
 import { v4 as uuidv4 } from 'uuid';
@@ -46,7 +47,7 @@ export function useLocalPlayers() {
   }, [loadPlayers]);
 
   const deletePlayer = useCallback(async (id: string) => {
-    await db.profiles.delete(id);
+    await deleteRecord('profiles', id);
     await loadPlayers();
   }, [loadPlayers]);
 

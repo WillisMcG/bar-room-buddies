@@ -9,6 +9,8 @@ import Input from '@/components/ui/Input';
 import Select from '@/components/ui/Select';
 import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
+import { useSyncVersion } from '@/hooks/useSync';
+import { deleteRecord } from '@/lib/sync/local-store';
 import { db } from '@/lib/db/dexie';
 import type { LocalGameType } from '@/lib/db/dexie';
 import { v4 as uuidv4 } from 'uuid';
@@ -22,6 +24,7 @@ export default function GameTypesPage() {
   const [formFormat, setFormFormat] = useState<'single' | 'race_to' | 'best_of'>('race_to');
   const [formTarget, setFormTarget] = useState<number>(5);
   const [formNotes, setFormNotes] = useState('');
+  const syncVersion = useSyncVersion();
 
   const loadGameTypes = async () => {
     const types = await db.gameTypes.toArray();
@@ -31,7 +34,7 @@ export default function GameTypesPage() {
 
   useEffect(() => {
     loadGameTypes();
-  }, []);
+  }, [syncVersion]);
 
   const resetForm = () => {
     setFormName('');
@@ -84,7 +87,7 @@ export default function GameTypesPage() {
   };
 
   const handleDelete = async (id: string) => {
-    await db.gameTypes.delete(id);
+    await deleteRecord('gameTypes', id);
     await loadGameTypes();
   };
 

@@ -9,6 +9,7 @@ import Button from '@/components/ui/Button';
 import Avatar from '@/components/ui/Avatar';
 import BracketMatch from '@/components/tournament/BracketMatch';
 import BracketTree from '@/components/tournament/BracketTree';
+import { useSyncVersion } from '@/hooks/useSync';
 import { db } from '@/lib/db/dexie';
 import type {
   LocalTournament,
@@ -28,6 +29,7 @@ import { formatDuration } from '@/lib/utils';
 
 export default function TournamentPage() {
   const params = useParams<{ id: string }>();
+  const syncVersion = useSyncVersion();
   const router = useRouter();
 
   const [tournament, setTournament] = useState<LocalTournament | null>(null);
@@ -77,7 +79,7 @@ export default function TournamentPage() {
 
   useEffect(() => {
     loadData();
-  }, [loadData]);
+  }, [loadData, syncVersion]);
 
   // Derived data
   const isDoubleElim = tournament?.format === 'double_elimination';

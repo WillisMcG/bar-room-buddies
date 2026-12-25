@@ -11,7 +11,9 @@ import Badge from '@/components/ui/Badge';
 import Modal from '@/components/ui/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import { useSync } from '@/hooks/useSync';
 import { db } from '@/lib/db/dexie';
+import { getSyncEngine } from '@/lib/sync/sync-engine';
 import { createClient } from '@/lib/supabase/client';
 
 export default function SettingsPage() {
@@ -21,6 +23,8 @@ export default function SettingsPage() {
   const [isOnline, setIsOnline] = useState(true);
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState('');
+  const { isSyncing, lastSynced, pendingChanges, syncNow } = useSync();
 
   useEffect(() => {
     setIsOnline(navigator.onLine);
@@ -41,33 +45,28 @@ export default function SettingsPage() {
 
   const handleResetData = async () => {
     setResetting(true);
+    setResetError('');
     try {
-      // 1. Clear Supabase data via RPC (keeps profile + venue)
-      if (user) {
-        const supabase = createClient();
-        const { error } = await supabase.rpc('reset_account_data');
-        if (error) {
-          console.error('Supabase reset failed:', error);
-        }
-      }
+      await getSyncEngine().whilePaused(async () => {
+        // Server first: if this fails, clearing only this device would be undone
+        // by the next sync
+        const { error } = await createClient().rpc('reset_account_data');
+        if (error) throw error;
 
-      // 2. Clear all local IndexedDB tables
-      await db.matches.clear();
-      await db.games.clear();
-      await db.sessions.clear();
-      await db.sessionGames.clear();
-      await db.tournaments.clear();
-      await db.tournamentParticipants.clear();
-      await db.tournamentMatches.clear();
-      await db.tournamentGames.clear();
-      await db.teams.clear();
-      await db.profiles.clear();
-      await db.syncMeta.clear();
+        const tables = [
+          db.matches, db.games, db.sessions, db.sessionGames,
+          db.tournaments, db.tournamentParticipants, db.tournamentMatches, db.tournamentGames,
+          db.teams, db.profiles, db.pendingDeletes, db.syncMeta,
+        ];
+        await db.transaction('rw', tables, () => Promise.all(tables.map((t) => t.clear())));
+      });
+      await syncNow();
 
       setShowResetModal(false);
       router.push('/');
     } catch (err) {
       console.error('Failed to reset data:', err);
+      setResetError('Nothing was deleted. Check your connection and try again.');
     } finally {
       setResetting(false);
     }
@@ -145,10 +144,25 @@ export default function SettingsPage() {
               {isOnline ? <Wifi className="w-5 h-5 text-green-500" /> : <WifiOff className="w-5 h-5 text-yellow-500" />}
               <div>
                 <p className="text-sm font-medium text-gray-900 dark:text-white">Connection</p>
-                <p className="text-xs text-gray-500">{isOnline ? 'Online - syncing enabled' : 'Offline - data saved locally'}</p>
+                <p className="text-xs text-gray-500">{isOnline ? 'Online' : 'Offline - data saved on this device'}</p>
               </div>
             </div>
             <Badge variant={isOnline ? 'success' : 'warning'}>{isOnline ? 'Online' : 'Offline'}</Badge>
+          </div>
+          <div className="flex items-center justify-between p-4 border-t border-gray-100 dark:border-gray-700">
+            <div>
+              <p className="text-sm font-medium text-gray-900 dark:text-white">Sync</p>
+              <p className="text-xs text-gray-500">
+                {pendingChanges > 0
+                  ? `${pendingChanges} change${pendingChanges === 1 ? '' : 's'} waiting to upload`
+                  : lastSynced
+                    ? `Last synced ${new Date(lastSynced).toLocaleString()}`
+                    : 'Not synced yet'}
+              </p>
+            </div>
+            <Button variant="ghost" size="sm" onClick={syncNow} disabled={!isOnline || isSyncing}>
+              {isSyncing ? 'Syncing...' : 'Sync Now'}
+            </Button>
           </div>
         </Card>
       </div>
@@ -176,9 +190,10 @@ export default function SettingsPage() {
       {/* Reset Confirmation Modal */}
       <Modal isOpen={showResetModal} onClose={() => setShowResetModal(false)} title="Reset All Data?">
         <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">
-          This will permanently delete all local players, matches, sessions, tournaments, and teams. Your account and venue settings will be kept.
+          This will permanently delete all players, matches, sessions, tournaments, and teams on every device signed in to this account. Your account and venue settings will be kept.
         </p>
         <p className="text-sm font-medium text-red-500 mb-4">This cannot be undone.</p>
+        {resetError && <p className="text-sm text-red-500 mb-4">{resetError}</p>}
         <div className="flex gap-3">
           <Button variant="ghost" className="flex-1" onClick={() => setShowResetModal(false)}>
             Cancel

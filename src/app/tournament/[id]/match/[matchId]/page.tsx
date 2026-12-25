@@ -6,6 +6,8 @@ import { ArrowLeft, Undo2, CheckCircle2 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
+import { useSyncVersion } from '@/hooks/useSync';
+import { deleteRecord } from '@/lib/sync/local-store';
 import { db } from '@/lib/db/dexie';
 import type {
   LocalTournament,
@@ -24,6 +26,7 @@ import {
 
 export default function TournamentMatchPage() {
   const params = useParams<{ id: string; matchId: string }>();
+  const syncVersion = useSyncVersion();
   const router = useRouter();
 
   const [tournament, setTournament] = useState<LocalTournament | null>(null);
@@ -72,7 +75,7 @@ export default function TournamentMatchPage() {
 
   useEffect(() => {
     loadData();
-  }, [loadData]);
+  }, [loadData, syncVersion]);
 
   // Score a game
   const scoreGame = async (winnerId: string) => {
@@ -140,7 +143,7 @@ export default function TournamentMatchPage() {
     }
 
     // Delete the game
-    await db.tournamentGames.delete(lastGame.id);
+    await deleteRecord('tournamentGames', lastGame.id);
 
     // Recalculate scores
     const isP1Win = lastGame.winner_id === match.player_1_id;

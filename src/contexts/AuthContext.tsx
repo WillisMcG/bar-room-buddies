@@ -2,7 +2,9 @@
 
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { db, getDeviceId } from '@/lib/db/dexie';
+import { getDeviceId, selectAccountDatabase } from '@/lib/db/dexie';
+import { saveRemoteRow } from '@/lib/sync/local-store';
+import { getSyncEngine } from '@/lib/sync/sync-engine';
 import type { Profile } from '@/types';
 import type { LocalVenue } from '@/lib/db/dexie';
 import type { User } from '@supabase/supabase-js';
@@ -40,11 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (data) {
         setVenue(data as LocalVenue);
         // Cache in local DB
-        await db.venues.put({
-          ...data,
-          logo_blob: null,
-          synced: true,
-        });
+        await saveRemoteRow('venues', data);
       }
     } catch (error) {
       // User might not have a venue yet, which is fine
@@ -62,11 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (data) {
       setProfile(data as Profile);
       // Also cache in local DB
-      await db.profiles.put({
-        ...data,
-        avatar_blob: null,
-        synced: true,
-      });
+      await saveRemoteRow('profiles', data);
       // Fetch associated venue
       await fetchVenue(data.id);
     }
@@ -78,11 +72,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user, fetchProfile]);
 
+  // Keep this account's data synced while it is signed in
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    const engine = getSyncEngine();
+    engine.start(userId);
+    return () => engine.stop();
+  }, [userId]);
+
   useEffect(() => {
     const initAuth = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (session?.user) {
+          if (!selectAccountDatabase(session.user.id)) {
+            window.location.reload();
+            return;
+          }
           setUser(session.user);
           await fetchProfile(session.user);
         }
@@ -96,10 +103,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     initAuth();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+      (event, session) => {
         if (session?.user) {
-          setUser(session.user);
-          await fetchProfile(session.user);
+          const authUser = session.user;
+          if (!selectAccountDatabase(authUser.id)) {
+            window.location.reload();
+            return;
+          }
+          setUser(authUser);
+          // Supabase calls made inside this callback can deadlock, so defer them
+          setTimeout(() => { void fetchProfile(authUser); }, 0);
         } else {
           setUser(null);
           setProfile(null);
@@ -113,35 +126,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signUp = async (email: string, password: string, displayName: string, venueName?: string) => {
     try {
+      // A database trigger creates the profile and venue from this metadata
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
+        options: {
+          data: {
+            display_name: displayName,
+            venue_name: venueName,
+            device_id: getDeviceId(),
+          },
+        },
       });
 
       if (error) return { error: error.message };
-
-      if (data.user) {
-        // Create profile via SECURITY DEFINER RPC (bypasses RLS for signup)
-        const { data: profileData, error: profileError } = await supabase
-          .rpc('create_profile_for_user', {
-            p_auth_user_id: data.user.id,
-            p_email: email,
-            p_display_name: displayName,
-            p_device_id: getDeviceId(),
-          });
-
-        if (profileError) return { error: profileError.message };
-
-        // Create venue if venueName is provided
-        if (venueName && profileData) {
-          const { error: venueError } = await supabase
-            .rpc('create_venue_for_profile', {
-              p_profile_id: profileData.id,
-              p_name: venueName,
-            });
-
-          if (venueError) return { error: venueError.message };
-        }
+      if (!data.session) {
+        return { error: 'Check your email to confirm your account, then sign in.' };
       }
 
       return { error: null };

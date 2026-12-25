@@ -11,6 +11,7 @@ import Input from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
 import EmptyState from '@/components/ui/EmptyState';
+import { useSyncVersion } from '@/hooks/useSync';
 import { db, getDeviceId } from '@/lib/db/dexie';
 import { getWinPercentage } from '@/lib/utils';
 import type { LocalProfile } from '@/lib/db/dexie';
@@ -26,6 +27,7 @@ interface PlayerWithStats extends LocalProfile {
 
 export default function PlayersPage() {
   const { venueId } = useAuth();
+  const syncVersion = useSyncVersion();
   const [players, setPlayers] = useState<PlayerWithStats[]>([]);
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
@@ -107,7 +109,7 @@ export default function PlayersPage() {
 
   useEffect(() => {
     loadPlayers();
-  }, [venueId]);
+  }, [venueId, syncVersion]);
 
   const handleAddPlayer = async () => {
     if (!newName.trim()) return;

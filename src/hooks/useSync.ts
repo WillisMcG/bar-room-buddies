@@ -1,63 +1,47 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
-import { getSyncEngine } from '@/lib/sync/sync-engine';
+import { useCallback, useEffect, useState } from 'react';
+import { getSyncEngine, SYNC_CHANGED_EVENT } from '@/lib/sync/sync-engine';
 import { db } from '@/lib/db/dexie';
 
+/** Sync status for display. Syncing itself is started by AuthProvider. */
 export function useSync() {
-  const [isOnline, setIsOnline] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastSynced, setLastSynced] = useState<string | null>(null);
   const [pendingChanges, setPendingChanges] = useState(0);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    setIsOnline(navigator.onLine);
-
-    const engine = getSyncEngine();
-    engine.start();
-
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-
-    // Poll for sync status
-    const statusInterval = setInterval(async () => {
-      try {
-        const meta = await db.syncMeta.get('lastSynced');
-        setLastSynced(meta?.value || null);
-
-        const pending = await engine.getPendingCount();
-        setPendingChanges(pending);
-      } catch {
-        // Ignore errors during status check
-      }
-    }, 5000);
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-      clearInterval(statusInterval);
-    };
+  const refresh = useCallback(async () => {
+    const meta = await db.syncMeta.get('lastSynced');
+    setLastSynced(meta?.value ?? null);
+    setPendingChanges(await getSyncEngine().getPendingCount());
   }, []);
+
+  useEffect(() => {
+    void refresh();
+    const interval = setInterval(refresh, 5000);
+    return () => clearInterval(interval);
+  }, [refresh]);
 
   const syncNow = useCallback(async () => {
     setIsSyncing(true);
     try {
-      const engine = getSyncEngine();
-      await engine.syncAll();
+      await getSyncEngine().syncAll();
+      await refresh();
     } finally {
       setIsSyncing(false);
     }
-  }, []);
+  }, [refresh]);
 
-  return {
-    isOnline,
-    isSyncing,
-    lastSynced,
-    pendingChanges,
-    syncNow,
-  };
+  return { isSyncing, lastSynced, pendingChanges, syncNow };
+}
+
+/** Changes whenever sync brings in data; add it to an effect's deps to reload. */
+export function useSyncVersion(): number {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const bump = () => setVersion((v) => v + 1);
+    window.addEventListener(SYNC_CHANGED_EVENT, bump);
+    return () => window.removeEventListener(SYNC_CHANGED_EVENT, bump);
+  }, []);
+  return version;
 }

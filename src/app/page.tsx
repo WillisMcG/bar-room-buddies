@@ -9,6 +9,7 @@ import Button from '@/components/ui/Button';
 import Avatar from '@/components/ui/Avatar';
 import Badge from '@/components/ui/Badge';
 import EmptyState from '@/components/ui/EmptyState';
+import { useSyncVersion } from '@/hooks/useSync';
 import { db } from '@/lib/db/dexie';
 import { seedSystemGameTypes } from '@/lib/db/dexie';
 import { formatDateTime, matchFormatLabel } from '@/lib/utils';
@@ -23,6 +24,7 @@ interface RecentMatch extends LocalMatch {
 
 export default function HomePage() {
   const { venueId } = useAuth();
+  const syncVersion = useSyncVersion();
   const [recentMatches, setRecentMatches] = useState<RecentMatch[]>([]);
   const [activeSessions, setActiveSessions] = useState<(LocalSession & { gameType?: LocalGameType; playerNames: string[] })[]>([]);
   const [playerCount, setPlayerCount] = useState(0);
@@ -83,7 +85,7 @@ export default function HomePage() {
     };
 
     loadData();
-  }, [venueId]);
+  }, [venueId, syncVersion]);
 
   return (
     <PageWrapper>

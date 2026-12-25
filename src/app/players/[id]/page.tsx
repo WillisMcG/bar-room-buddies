@@ -9,6 +9,7 @@ import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
+import { useSyncVersion } from '@/hooks/useSync';
 import { db } from '@/lib/db/dexie';
 import { getWinPercentage, getStreakText, formatDateTime, matchFormatLabel } from '@/lib/utils';
 import type { LocalProfile, LocalMatch, LocalGameType, LocalSessionGame } from '@/lib/db/dexie';
@@ -34,6 +35,7 @@ interface MatchHistoryItem extends LocalMatch {
 
 export default function PlayerProfilePage() {
   const { id } = useParams<{ id: string }>();
+  const syncVersion = useSyncVersion();
   const router = useRouter();
   const [player, setPlayer] = useState<LocalProfile | null>(null);
   const [stats, setStats] = useState({ wins: 0, losses: 0, winPct: 0, currentStreak: 0, streakType: 'none' as string, longestStreak: 0 });
@@ -345,7 +347,7 @@ export default function PlayerProfilePage() {
 
   useEffect(() => {
     loadData();
-  }, [loadData]);
+  }, [loadData, syncVersion]);
 
   const handleEditName = async () => {
     if (!editName.trim() || !id) return;

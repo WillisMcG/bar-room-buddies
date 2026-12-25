@@ -8,6 +8,8 @@ import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
+import { useSyncVersion } from '@/hooks/useSync';
+import { deleteRecord } from '@/lib/sync/local-store';
 import { db } from '@/lib/db/dexie';
 import type { LocalTeam } from '@/lib/db/dexie';
 import { matchFormatLabel, formatDuration } from '@/lib/utils';
@@ -17,6 +19,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 export default function MatchPage() {
   const { id } = useParams<{ id: string }>();
+  const syncVersion = useSyncVersion();
   const router = useRouter();
   const [match, setMatch] = useState<LocalMatch | null>(null);
   const [player1, setPlayer1] = useState<LocalProfile | null>(null);
@@ -69,7 +72,7 @@ export default function MatchPage() {
 
   useEffect(() => {
     loadMatch();
-  }, [loadMatch]);
+  }, [loadMatch, syncVersion]);
 
   const checkMatchComplete = useCallback(
     (p1Score: number, p2Score: number, matchData: LocalMatch) => {
@@ -128,7 +131,7 @@ export default function MatchPage() {
     if (!match || games.length === 0) return;
     const lastGame = games[games.length - 1];
 
-    await db.games.delete(lastGame.id);
+    await deleteRecord('games', lastGame.id);
 
     const newP1Score = match.player_1_score - (lastGame.winner_id === match.player_1_id ? 1 : 0);
     const newP2Score = match.player_2_score - (lastGame.winner_id === match.player_2_id ? 1 : 0);
@@ -161,9 +164,7 @@ export default function MatchPage() {
 
   const deleteMatch = async () => {
     if (!match) return;
-    // Delete associated games first, then the match
-    await db.games.where('match_id').equals(match.id).delete();
-    await db.matches.delete(match.id);
+    await deleteRecord('matches', match.id);
     router.push('/');
   };
 

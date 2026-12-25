@@ -6,6 +6,7 @@ import { ArrowLeft, ChevronRight, Clock } from 'lucide-react';
 import Card from '@/components/ui/Card';
 import Avatar from '@/components/ui/Avatar';
 import Badge from '@/components/ui/Badge';
+import { useSyncVersion } from '@/hooks/useSync';
 import { db } from '@/lib/db/dexie';
 import { formatDateTime, matchFormatLabel } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
@@ -19,6 +20,7 @@ interface EnrichedMatch extends LocalMatch {
 
 export default function MatchesPage() {
   const { venueId } = useAuth();
+  const syncVersion = useSyncVersion();
   const [matches, setMatches] = useState<EnrichedMatch[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -48,7 +50,7 @@ export default function MatchesPage() {
     };
 
     loadMatches();
-  }, [venueId]);
+  }, [venueId, syncVersion]);
 
   return (
     <div className="min-h-screen pb-20 pt-2">
