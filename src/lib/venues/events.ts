@@ -56,6 +56,16 @@ export interface GameSide {
   won: boolean | null;
 }
 
+export interface Table {
+  id: string;
+  name: string;
+}
+
+export interface TableStatus extends Table {
+  /** By any event. */
+  in_use: boolean;
+}
+
 export interface EventGame {
   id: string;
   position: number | null;
@@ -66,6 +76,10 @@ export interface EventGame {
   completed_at: string | null;
   winner_game: string | null;
   can_change: boolean;
+  /** The table it is on now. */
+  table_id: string | null;
+  /** Place in the venue's line for a table. Null when it is not waiting for one. */
+  turn: number | null;
   /** Which side won each rack, in order. */
   racks: SideNumber[];
   sides: [GameSide, GameSide];
@@ -75,7 +89,12 @@ export interface Entry {
   entry: number;
   name: string;
   /** person is null once someone deletes their account. */
-  players: { person: string | null; name: string }[];
+  players: {
+    person: string | null;
+    name: string;
+    /** Team round robin only. */
+    points: number | null;
+  }[];
 }
 
 export interface EventDetail {
@@ -97,6 +116,10 @@ export interface EventDetail {
   can_score: boolean;
   can_manage: boolean;
   can_void: boolean;
+  /** Whether the venue has any tables set up. */
+  has_tables: boolean;
+  /** The tables this event uses. */
+  tables: TableStatus[];
   /** The winning entry. */
   winner: number | null;
   /** Team round robin only. */
@@ -146,6 +169,7 @@ export interface NewEvent {
   target?: number | null;
   name?: string;
   option?: Rotation | BracketType;
+  tableIds?: string[];
 }
 
 const playerRow = (person: Person, team: number, teamName?: string) => ({
@@ -220,6 +244,7 @@ export const startEvent = (event: NewEvent) =>
     p_target: event.target ?? null,
     p_name: event.name ?? null,
     p_option: event.option ?? null,
+    p_tables: event.tableIds ?? [],
   });
 
 export const saveGameType = (
@@ -246,6 +271,32 @@ export const recordTableGame = (eventId: string, number: number, winner: number,
 
 export const recordResult = (gameId: string, winner: SideNumber, loserPoints: number) =>
   rpc<void>('record_game_result', { p_game_id: gameId, p_winner: winner, p_loser_points: loserPoints });
+
+// ── Tables ──
+
+export const listTables = (placeId: string) =>
+  rpc<TableStatus[]>('place_tables', { p_place_id: placeId });
+
+export const addTable = (placeId: string, name: string) =>
+  unwrap(createClient().from('place_equipment').insert({ place_id: placeId, name }).select('id').single());
+
+export const renameTable = (id: string, name: string) =>
+  unwrap(createClient().from('place_equipment').update({ name }).eq('id', id).select('id').single());
+
+export const deleteTable = (id: string) =>
+  rpc<void>('delete_table', { p_equipment_id: id });
+
+export const setEventTables = (eventId: string, tableIds: string[]) =>
+  rpc<void>('set_event_tables', { p_event_id: eventId, p_tables: tableIds });
+
+export const setGameTable = (gameId: string, tableId: string) =>
+  rpc<void>('set_game_table', { p_game_id: gameId, p_equipment_id: tableId });
+
+/** Games waiting for a table, next one first. */
+export const inLine = (games: EventGame[]) =>
+  games.filter((g) => g.turn !== null).sort((a, b) => a.turn! - b.turn!);
+
+export const versus = (game: EventGame) => game.sides.map((s) => s.name).join(' vs ');
 
 // ── Changing ──
 

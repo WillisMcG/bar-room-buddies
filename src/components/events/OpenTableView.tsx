@@ -14,6 +14,7 @@ import {
   ROTATIONS, joinTable, leaveTable, recordTableGame, resumeEvent, setTable, undoTableGame, type EventDetail,
 } from '@/lib/venues/events';
 import EndEvent from './EndEvent';
+import EventTables from './EventTables';
 import PlayerPicker from './PlayerPicker';
 import RenamePair from './RenamePair';
 import Saving from './Saving';
@@ -167,6 +168,7 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
         </Section>
       )}
 
+      <EventTables event={event} actions={actions} />
       <RenamePair event={event} actions={actions} />
       <EndEvent event={event} actions={actions} />
 

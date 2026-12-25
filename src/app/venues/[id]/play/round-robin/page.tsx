@@ -6,27 +6,36 @@ import { Shuffle } from 'lucide-react';
 import { v4 as uuid } from 'uuid';
 import PageWrapper from '@/components/layout/PageWrapper';
 import PlayerPicker from '@/components/events/PlayerPicker';
+import TablePicker, { defaultTables } from '@/components/events/TablePicker';
 import BackLink from '@/components/ui/BackLink';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import LoadState from '@/components/ui/LoadState';
 import { useLoad } from '@/hooks/useLoad';
 import { getVenue, peopleIn } from '@/lib/venues/api';
-import { EIGHT_BALL, startEvent, type Person } from '@/lib/venues/events';
+import { EIGHT_BALL, listTables, startEvent, type Person } from '@/lib/venues/events';
 import { shuffleTeams } from '@/lib/venues/setup';
 
 export default function NewRoundRobinPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { data: details, error: loadError, reload } = useLoad(useCallback(() => getVenue(id), [id]));
+  const { data, error: loadError, reload } = useLoad(useCallback(async () => {
+    const [details, tables] = await Promise.all([getVenue(id), listTables(id)]);
+    return { details, tables };
+  }, [id]));
+  const details = data?.details;
   const [eventId] = useState(uuid);
   const [picked, setPicked] = useState<string[]>([]);
   const [teams, setTeams] = useState<[Person[], Person[]] | null>(null);
+  /** Null until someone changes the tables. */
+  const [tableIds, setTableIds] = useState<string[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const people = details ? peopleIn(details) : [];
   const chosen = people.filter((p) => picked.includes(p.id));
+
+  const chosenTables = tableIds ?? defaultTables(data?.tables ?? []);
 
   const start = async () => {
     if (!teams) return;
@@ -36,6 +45,7 @@ export default function NewRoundRobinPage() {
       await startEvent({
         id: eventId, placeId: id, kind: 'team_round_robin', gameTypeId: EIGHT_BALL,
         teams: teams.map((players) => ({ players })),
+        tableIds: chosenTables,
       });
       router.replace(`/venues/${id}/events/${eventId}`);
     } catch (err) {
@@ -75,6 +85,7 @@ export default function NewRoundRobinPage() {
             {teams[0].length !== teams[1].length &&
               '. Team 2 is a player short, so each of them plays one more game.'}
           </p>
+          <TablePicker tables={data!.tables} value={chosenTables} onChange={setTableIds} />
           {errorText}
           <div className="space-y-2">
             <Button size="lg" className="w-full" disabled={busy} onClick={() => void start()}>

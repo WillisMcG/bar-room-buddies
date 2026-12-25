@@ -7,17 +7,17 @@ import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import type { EventActions } from '@/hooks/useEvent';
 import {
-  LOSER_POINTS, WINNER_POINTS, correctResult, recordResult, type EventDetail, type EventGame, type SideNumber,
+  LOSER_POINTS, WINNER_POINTS, correctResult, inLine, recordResult, type EventDetail, type EventGame, type SideNumber,
 } from '@/lib/venues/events';
 import EndEvent from './EndEvent';
+import EventTables from './EventTables';
 import Saving from './Saving';
+import TeamScore, { TEAM_COLORS } from './TeamScore';
 
 interface Result {
   winner: SideNumber;
   loserPoints: number;
 }
-
-const TEAM_COLORS: Record<SideNumber, string> = { 1: 'text-sky-600 dark:text-sky-400', 2: 'text-orange-600 dark:text-orange-400' };
 
 export default function RoundRobinView({ event, actions }: { event: EventDetail; actions: EventActions }) {
   const [scoring, setScoring] = useState<EventGame | null>(null);
@@ -46,7 +46,8 @@ export default function RoundRobinView({ event, actions }: { event: EventDetail;
   const waiting = games.filter((g) => g.status === 'scheduled' && !unsaved[g.id]);
   const totals = event.totals!;
   const decider = games.find((g) => g.is_decider);
-  const upNext = active ? waiting[0]?.id : undefined;
+  const upNext = active ? (event.tables.length > 0 ? inLine(waiting)[0] : waiting[0])?.id : undefined;
+  const tableOf = (game: EventGame) => event.tables.find((t) => t.id === game.table_id)?.name;
   const groups = [
     ...Array.from(new Set(games.filter((g) => !g.is_decider).map((g) => g.round))).map((round) => ({
       title: `Round ${round}`,
@@ -63,17 +64,9 @@ export default function RoundRobinView({ event, actions }: { event: EventDetail;
     <>
       <h1 className="text-xl font-bold text-gray-900 dark:text-white mb-4">Team Round Robin</h1>
 
-      <Card className="mb-4 sticky top-16 z-10" padding="sm">
-        <div className="grid grid-cols-2 text-center">
-          {totals.map((t) => (
-            <div key={t.team}>
-              <p className={`text-sm font-semibold ${TEAM_COLORS[t.team]}`}>Team {t.team}</p>
-              <p data-testid={`points-${t.team}`} className="text-4xl font-bold tabular-nums text-gray-900 dark:text-white">
-                {t.points}
-              </p>
-              <p className="text-xs text-gray-500">{t.wins} win{t.wins === 1 ? '' : 's'}</p>
-            </div>
-          ))}
+      <Card className="mb-4" padding="sm">
+        <div className="grid grid-cols-2 divide-x divide-gray-100 dark:divide-gray-700">
+          {([1, 2] as const).map((team) => <TeamScore key={team} event={event} team={team} />)}
         </div>
         <p className="text-sm text-center mt-2 pt-2 border-t border-gray-100 dark:border-gray-700 text-gray-600 dark:text-gray-300">
           {event.status === 'cancelled' ? 'Discarded. These games do not count.'
@@ -88,6 +81,8 @@ export default function RoundRobinView({ event, actions }: { event: EventDetail;
       </Card>
 
       {!scoring && error && <p role="alert" className="text-sm text-red-500 text-center mb-4">{error}</p>}
+
+      <EventTables event={event} actions={actions} />
 
       {groups.map((group) => (
         <section key={group.title} className="mb-6">
@@ -104,9 +99,9 @@ export default function RoundRobinView({ event, actions }: { event: EventDetail;
                   onClick={() => openGame(game)}
                   className="w-full p-3 text-left"
                 >
-                  {(game.id === upNext || pending) && (
+                  {(game.id === upNext || pending || tableOf(game)) && (
                     <span className="block text-xs font-medium mb-1 text-green-600 dark:text-green-500">
-                      {pending ? <Saving /> : 'Up next'}
+                      {pending ? <Saving /> : tableOf(game) ?? 'Up next'}
                     </span>
                   )}
                   {game.sides.map((s) => {

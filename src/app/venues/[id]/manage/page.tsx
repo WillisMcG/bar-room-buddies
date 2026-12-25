@@ -15,13 +15,14 @@ import Section from '@/components/ui/Section';
 import AddGuest from '@/components/venues/AddGuest';
 import BrandingForm from '@/components/venues/BrandingForm';
 import JoinQr from '@/components/venues/JoinQr';
+import TablesAndTvs from '@/components/venues/TablesAndTvs';
 import { useAuth } from '@/contexts/AuthContext';
 import { useVenue } from '@/contexts/VenueContext';
 import * as api from '@/lib/venues/api';
 
 const ROLES: { value: api.VenueRole; label: string; hint: string }[] = [
   { value: 'player', label: 'Player', hint: 'Plays, scores and adds guests' },
-  { value: 'manager', label: 'Manager', hint: 'Also removes players, manages guests and resets the code' },
+  { value: 'manager', label: 'Manager', hint: 'Also removes players, manages guests, tables and TVs, and resets the code' },
   { value: 'owner', label: 'Owner', hint: 'Full control, including roles and closing the venue' },
 ];
 
@@ -231,6 +232,8 @@ export default function ManageVenuePage() {
           <p className="text-xs text-gray-500 mt-2">Allowing someone back lets them join again with the code.</p>
         </Section>
       )}
+
+      {canManage && isOpen && <TablesAndTvs placeId={id} />}
 
       <Section title={`Guests (${guests.length})`}>
         <Card padding="none" className="divide-y divide-gray-100 dark:divide-gray-700">

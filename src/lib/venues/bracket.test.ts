@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bracketRounds, standings } from './bracket';
+import { bracketPages, bracketRounds, standings } from './bracket';
 import type { EventGame } from './events';
 
 type Row = [bracket: 'winners' | 'losers' | 'final', round: number, winner: number | null, loser: number | null];
@@ -34,4 +34,22 @@ describe('standings', () => {
     expect(standings({ games: list, bracket: 'double', winner: 3 }).map((s) => s.place)).toEqual([1, 2, 3, 4]);
     expect(bracketRounds(list).losers.map((r) => r.title)).toEqual(['Losers round 1', 'Losers final']);
   });
+});
+
+describe('bracketPages', () => {
+  const sizes = (...counts: number[]) => counts.map((n, i) => ({
+    title: String(i), games: games(Array.from({ length: n }, (): Row => ['winners', i + 1, null, null])),
+  }));
+  const shape = (rounds: ReturnType<typeof sizes>) => bracketPages(rounds).map((page) => page.map((r) => r.games.length));
+
+  it('keeps a small bracket whole', () => expect(shape(sizes(4, 2, 1))).toEqual([[4, 2, 1]]));
+  it('splits a big one, with the late rounds last', () =>
+    expect(shape(sizes(16, 8, 4, 2, 1))).toEqual([[4, 2, 1], [4, 2, 1], [4, 2, 1], [4, 2, 1], [2, 1]]));
+  it('splits a losers bracket', () => expect(shape(sizes(8, 8, 4, 4, 2, 2, 1, 1))).toEqual([[4, 4, 2, 2, 1, 1], [4, 4, 2, 2, 1, 1], [1, 1]]));
+  it('drops rounds that are over', () => {
+    const rounds = sizes(8, 4, 2, 1);
+    rounds[0].games.forEach((g) => { g.status = 'completed'; });
+    expect(shape(rounds)).toEqual([[4, 2, 1]]);
+  });
+  it('handles no losers bracket', () => expect(bracketPages([])).toEqual([]));
 });

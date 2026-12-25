@@ -10,6 +10,8 @@ A pool scorekeeping and statistics tracker for bars and pool halls. Track matche
 - Open table: a line of players, with four ways to decide who stays on
 - Tournaments: single or double elimination, singles or doubles
 - Team round robin: 8-Ball for points between two random teams
+- Tables: pick the tables an event uses, and the next game goes on whichever is free
+- TV screen: open `/tv` on a TV and scan its code to show brackets, tables, scores and who is next
 - Everyone at a venue can follow and score the same game on their own phone
 - Player stats, head-to-head records, rankings and history for each venue
 - Built-in games (8-Ball, 9-Ball, 10-Ball, Straight Pool) and a venue's own

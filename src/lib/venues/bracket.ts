@@ -62,3 +62,27 @@ export function standings(event: Pick<EventDetail, 'games' | 'bracket' | 'winner
   });
   return [...result, ...places.sort((a, b) => a.place - b.place)];
 }
+
+const MAX_ROWS = 4;
+
+/**
+ * A bracket in parts that can be read across a room. A big one drops rounds
+ * that are over, then splits from top to bottom, with the late rounds last.
+ */
+export function bracketPages(rounds: BracketRound[]): BracketRound[][] {
+  let left = rounds;
+  while (left.length > 1 && left[0].games.length > MAX_ROWS && left[0].games.every((g) => isBye(g) || g.status === 'completed')) {
+    left = left.slice(1);
+  }
+  const parts = Math.ceil((left[0]?.games.length ?? 0) / MAX_ROWS);
+  if (parts <= 1) return left.length > 0 ? [left] : [];
+  const early = left.filter((r) => r.games.length >= parts);
+  const late = left.slice(early.length);
+  return [
+    ...Array.from({ length: parts }, (_, i) => early.map((r) => {
+      const size = r.games.length / parts;
+      return { ...r, games: r.games.slice(i * size, (i + 1) * size) };
+    })),
+    ...(late.length > 0 ? [late] : []),
+  ];
+}

@@ -7,6 +7,7 @@ import { v4 as uuid } from 'uuid';
 import PageWrapper from '@/components/layout/PageWrapper';
 import FormatFields, { parseTarget, type FormatValue } from '@/components/events/FormatFields';
 import PlayerPicker from '@/components/events/PlayerPicker';
+import TablePicker, { defaultTables } from '@/components/events/TablePicker';
 import BackLink from '@/components/ui/BackLink';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
@@ -19,7 +20,7 @@ import { useLoad } from '@/hooks/useLoad';
 import { generateTeamName } from '@/lib/team-names';
 import { getVenue, peopleIn } from '@/lib/venues/api';
 import {
-  ROTATIONS, listGameTypes, listPairNames, pairKey, startEvent,
+  ROTATIONS, listGameTypes, listPairNames, listTables, pairKey, startEvent,
   type BracketType, type EventKind, type GameType, type Mode, type Rotation,
 } from '@/lib/venues/events';
 import { inGroups, shuffle } from '@/lib/venues/setup';
@@ -39,8 +40,8 @@ export default function NewGamePage() {
   const { kind } = setup;
   const router = useRouter();
   const { data, error: loadError, reload } = useLoad(useCallback(async () => {
-    const [details, types, pairNames] = await Promise.all([getVenue(id), listGameTypes(id), listPairNames(id)]);
-    return { details, types, pairNames };
+    const [details, types, pairNames, tables] = await Promise.all([getVenue(id), listGameTypes(id), listPairNames(id), listTables(id)]);
+    return { details, types, pairNames, tables };
   }, [id]));
 
   const [eventId] = useState(uuid);
@@ -53,6 +54,8 @@ export default function NewGamePage() {
   const [picked, setPicked] = useState<string[]>([]);
   /** Names for pairs that do not have one here yet. */
   const [newNames, setNewNames] = useState<Record<string, string>>({});
+  /** Null until someone changes the tables. */
+  const [tableIds, setTableIds] = useState<string[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -72,6 +75,7 @@ export default function NewGamePage() {
 
   const type = data.types.find((t) => t.id === typeId) ?? data.types[0];
   const chosenFormat = format ?? formatOf(type);
+  const chosenTables = tableIds ?? defaultTables(data.tables, kind === 'open_table');
   const target = parseTarget(chosenFormat);
   const people = peopleIn(data.details!);
   const size = mode === 'singles' ? 1 : 2;
@@ -108,6 +112,7 @@ export default function NewGamePage() {
         ...(kind === 'open_table' ? {} : { format: chosenFormat.format, target }),
         teams: entries.map((players) => ({ players, name: size === 2 ? newNames[pairKey(players.map((p) => p.id))] : undefined })),
         name: kind === 'tournament' ? name.trim() || `${type.name} Tournament` : undefined,
+        tableIds: chosenTables,
         option: kind === 'open_table' ? rotation : kind === 'tournament' ? bracket : undefined,
       });
       router.replace(`/venues/${id}/events/${eventId}`);
@@ -161,6 +166,8 @@ export default function NewGamePage() {
           />
         )}
       </Card>
+
+      <TablePicker tables={data.tables} single={kind === 'open_table'} value={chosenTables} onChange={setTableIds} />
 
       <Section title={size === 1 ? 'Players' : 'Players, partners one after the other'}>
         <PlayerPicker placeId={id} people={people} picked={picked} onChange={change} reload={reload} />

@@ -7,9 +7,10 @@ import Card from '@/components/ui/Card';
 import Section from '@/components/ui/Section';
 import type { EventActions } from '@/hooks/useEvent';
 import { bracketRounds, isBye, isReady, standings } from '@/lib/venues/bracket';
-import { formatLabel, type EventDetail, type EventGame } from '@/lib/venues/events';
+import { formatLabel, inLine, type EventDetail, type EventGame } from '@/lib/venues/events';
 import BracketTree from './BracketTree';
 import EndEvent from './EndEvent';
+import EventTables from './EventTables';
 import RenamePair from './RenamePair';
 
 const TABS = [['bracket', 'Bracket'], ['games', 'Games'], ['places', 'Places']] as const;
@@ -73,6 +74,8 @@ export default function TournamentView({ event, actions }: { event: EventDetail;
       </Card>
       {actions.error && <p role="alert" className="text-sm text-red-500 text-center mb-4">{actions.error}</p>}
 
+      <EventTables event={event} actions={actions} hrefOf={hrefOf} />
+
       <div role="tablist" className="grid grid-cols-3 rounded-lg bg-gray-200 dark:bg-gray-800 p-1 mb-4">
         {TABS.map(([value, label]) => (
           <button
@@ -89,18 +92,23 @@ export default function TournamentView({ event, actions }: { event: EventDetail;
 
       {tab === 'bracket' && (
         <>
-          {losers.length === 0 ? <BracketTree rounds={winners} hrefOf={hrefOf} /> : (
+          {losers.length === 0 ? <BracketTree tables={event.tables} rounds={winners} hrefOf={hrefOf} /> : (
             <>
-              <Section title="Winners bracket"><BracketTree rounds={winners} hrefOf={hrefOf} /></Section>
-              <Section title="Losers bracket"><BracketTree rounds={losers} hrefOf={hrefOf} /></Section>
-              {final && <Section title="Grand final"><BracketTree rounds={[{ title: 'Winner takes it', games: [final] }]} hrefOf={hrefOf} /></Section>}
+              <Section title="Winners bracket"><BracketTree tables={event.tables} rounds={winners} hrefOf={hrefOf} /></Section>
+              <Section title="Losers bracket"><BracketTree tables={event.tables} rounds={losers} hrefOf={hrefOf} /></Section>
+              {final && <Section title="Grand final"><BracketTree tables={event.tables} rounds={[{ title: 'Winner takes it', games: [final] }]} hrefOf={hrefOf} /></Section>}
             </>
           )}
         </>
       )}
       {tab === 'games' && (
         <>
-          <GameList title="Ready to play" games={real.filter(isReady)} hrefOf={hrefOf} />
+          {event.tables.length > 0 ? (
+            <>
+              <GameList title="On the tables" games={real.filter((g) => g.table_id)} hrefOf={hrefOf} />
+              <GameList title="Up next" games={inLine(real)} hrefOf={hrefOf} />
+            </>
+          ) : <GameList title="Ready to play" games={real.filter(isReady)} hrefOf={hrefOf} />}
           <GameList title="Finished" games={[...done].sort((a, b) => b.completed_at!.localeCompare(a.completed_at!))} hrefOf={hrefOf} />
         </>
       )}

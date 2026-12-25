@@ -32,8 +32,11 @@ export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isLoginPath = pathname.startsWith('/login');
 
+  // A TV has no account
+  const isPublic = isLoginPath || pathname === '/auth/callback' || pathname === '/tv';
+
   // If user is not authenticated and not signing in, redirect to login and remember the page
-  if (!user && !isLoginPath && pathname !== '/auth/callback') {
+  if (!user && !isPublic) {
     const login = new URL('/login', request.url);
     if (pathname !== '/') login.searchParams.set('next', pathname + request.nextUrl.search);
     return NextResponse.redirect(login);
