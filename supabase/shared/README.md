@@ -9,6 +9,8 @@ In the database a venue is a `place`, because Pool League Manager already has a
 
 Run the tests against a local copy of the shared database, never the live one:
 
-    psql "$LOCAL_DB_URL" -v ON_ERROR_STOP=1 -f supabase/shared/tests/venues.test.sql
+    for t in supabase/shared/tests/*.test.sql; do
+      psql "$LOCAL_DB_URL" -v ON_ERROR_STOP=1 -f "$t"
+    done
 
 The tests roll back everything they create.

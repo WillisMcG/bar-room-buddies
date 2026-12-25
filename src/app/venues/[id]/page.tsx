@@ -12,6 +12,7 @@ import Input from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import * as api from '@/lib/venues/api';
+import { listEvents, type EventSummary } from '@/lib/venues/round-robin';
 
 const ROLES: { value: api.VenueRole; label: string; hint: string }[] = [
   { value: 'player', label: 'Player', hint: 'Plays, scores and adds guests' },
@@ -41,6 +42,7 @@ export default function VenuePage() {
   const router = useRouter();
   const { profile } = useAuth();
   const [details, setDetails] = useState<api.VenueDetails | null | undefined>(undefined);
+  const [events, setEvents] = useState<EventSummary[]>([]);
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -53,7 +55,8 @@ export default function VenuePage() {
   const load = useCallback(async () => {
     setLoadError('');
     try {
-      const next = await api.getVenue(id);
+      const [next, nextEvents] = await Promise.all([api.getVenue(id), listEvents(id)]);
+      setEvents(nextEvents);
       setDetails(next);
       if (next) setVenueName(next.venue.name);
     } catch (err) {
@@ -156,6 +159,32 @@ export default function VenuePage() {
         </Card>
       )}
       {!dialog && error && <p role="alert" className="mb-4 text-sm text-red-500">{error}</p>}
+
+      {(isOpen || events.length > 0) && (
+        <Section title="Games">
+          {isOpen && (
+            <Button className="w-full mb-3" onClick={() => router.push(`/venues/${id}/round-robin`)}>
+              <Plus className="w-4 h-4 mr-1" /> New Team Round Robin
+            </Button>
+          )}
+          {events.length > 0 && (
+            <Card padding="none" className="divide-y divide-gray-100 dark:divide-gray-700">
+              {events.map((e) => (
+                <Link key={e.id} href={`/venues/${id}/round-robin/${e.id}`} className="flex items-center gap-3 p-4">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-gray-900 dark:text-white">Team round robin</span>
+                    <span className="block text-xs text-gray-500">
+                      {new Date(e.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                    </span>
+                  </span>
+                  {e.status === 'active' && <Badge variant="success">Playing</Badge>}
+                  <ChevronRight className="w-4 h-4 text-gray-400" />
+                </Link>
+              ))}
+            </Card>
+          )}
+        </Section>
+      )}
 
       {code && isOpen && (
         <Section title="Join code">

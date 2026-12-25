@@ -43,14 +43,20 @@ const VENUE_COLUMNS = 'id, name, kind, leaderboard_visibility, accent_color, clo
 
 type Result<T> = { data: T | null; error: { code?: string; message: string } | null };
 
+/** The request never got an answer, so it is worth sending again. */
+export class ConnectionError extends Error {}
+
 /** Returns the data, or throws an error whose message can be shown to people. */
-async function unwrap<T>(request: PromiseLike<Result<T>>): Promise<T> {
+export async function unwrap<T>(request: PromiseLike<Result<T>>): Promise<T> {
   const { data, error } = await request;
   if (!error) return data as T;
   // P0001: raised on purpose by our own functions, in plain words
   if (error.code === 'P0001') throw new Error(error.message);
   console.error('Venue request failed:', error);
-  throw new Error('That did not work. Check your connection and try again.');
+  // 23503: something else still refers to the row
+  if (error.code === '23503') throw new Error('This guest has played games, so they cannot be deleted.');
+  if (!error.code) throw new ConnectionError('That did not work. Check your connection and try again.');
+  throw new Error('Something went wrong. Please try again.');
 }
 
 export async function listVenues(profileId: string): Promise<{ venue: Venue; role: VenueRole }[]> {

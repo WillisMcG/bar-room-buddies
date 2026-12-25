@@ -1,0 +1,40 @@
+-- Shared by the tests: people to act as, and expect() to check one action.
+CREATE FUNCTION pg_temp.id(k text) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$ SELECT md5('venue-test-' || k)::uuid $$;
+INSERT INTO auth.users (id, email, raw_user_meta_data)
+SELECT pg_temp.id(k), k || '@example.test', jsonb_build_object('full_name', initcap(k))
+FROM unnest(ARRAY['owner', 'manager', 'player', 'friend', 'rival', 'stranger']) k;
+
+CREATE FUNCTION pg_temp.login(k text) RETURNS void LANGUAGE sql AS $$
+  SELECT set_config('request.jwt.claim.sub', pg_temp.id(k)::text, true),
+         set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'sub', pg_temp.id(k))::text, true)
+$$;
+-- Runs q as a signed-in person ('anon' = signed out); returns its value, or the error.
+CREATE FUNCTION pg_temp.run(who text, q text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE r text; n int;
+BEGIN
+  IF who = 'anon' THEN
+    PERFORM set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claims', '{"role":"anon"}', true);
+    SET LOCAL ROLE anon;
+  ELSE
+    PERFORM pg_temp.login(who);
+    SET LOCAL ROLE authenticated;
+  END IF;
+  BEGIN
+    IF q ~* '^\s*select' THEN EXECUTE q INTO r;
+    ELSE EXECUTE q; GET DIAGNOSTICS n = ROW_COUNT; r := n || ' rows'; END IF;
+  EXCEPTION WHEN OTHERS THEN r := 'ERROR ' || sqlerrm;
+  END;
+  RESET ROLE;
+  RETURN r;
+END $$;
+CREATE FUNCTION pg_temp.expect(label text, who text, q text, want text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE got text := pg_temp.run(who, q);
+BEGIN
+  IF coalesce(got, '<null>') NOT LIKE want THEN
+    RAISE EXCEPTION 'FAILED: % (wanted %, got %)', label, want, coalesce(got, '<null>');
+  END IF;
+  RETURN 'ok  ' || label;
+END $$;
+CREATE TEMP TABLE v (k text PRIMARY KEY, val text);
+CREATE FUNCTION pg_temp.v(key text) RETURNS text LANGUAGE sql STABLE AS $$ SELECT quote_literal(val) FROM v WHERE k = key $$;
+CREATE FUNCTION pg_temp.p(key text) RETURNS text LANGUAGE sql STABLE AS $$ SELECT quote_literal(id) FROM public.profiles WHERE auth_user_id = pg_temp.id(key) $$;
