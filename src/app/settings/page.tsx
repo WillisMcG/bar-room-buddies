@@ -15,6 +15,7 @@ import { useSync } from '@/hooks/useSync';
 import { db } from '@/lib/db/dexie';
 import { getSyncEngine } from '@/lib/sync/sync-engine';
 import { createClient } from '@/lib/supabase/client';
+import { usesSharedDb } from '@/lib/venues/api';
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -122,12 +123,14 @@ export default function SettingsPage() {
       <div className="mb-6">
         <h2 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">Venue</h2>
         <Card padding="none">
-          <Link href="/venue" className="flex items-center justify-between p-4 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+          <Link href={usesSharedDb ? '/venues' : '/venue'} className="flex items-center justify-between p-4 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
             <div className="flex items-center gap-3">
               <Store className="w-5 h-5 text-purple-500" />
               <div>
-                <p className="text-sm font-medium text-gray-900 dark:text-white">Venue Branding</p>
-                <p className="text-xs text-gray-500">{venue?.name || 'Not configured'}</p>
+                <p className="text-sm font-medium text-gray-900 dark:text-white">{usesSharedDb ? 'My Venues' : 'Venue Branding'}</p>
+                <p className="text-xs text-gray-500">
+                  {usesSharedDb ? 'Create, join and manage venues' : venue?.name || 'Not configured'}
+                </p>
               </div>
             </div>
             <ChevronRight className="w-4 h-4 text-gray-400" />

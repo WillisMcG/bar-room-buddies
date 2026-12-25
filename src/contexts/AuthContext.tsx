@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { getDeviceId, selectAccountDatabase } from '@/lib/db/dexie';
 import { saveRemoteRow } from '@/lib/sync/local-store';
 import { getSyncEngine } from '@/lib/sync/sync-engine';
+import { usesSharedDb } from '@/lib/venues/api';
 import type { Profile } from '@/types';
 import type { LocalVenue } from '@/lib/db/dexie';
 import type { User } from '@supabase/supabase-js';
@@ -51,6 +52,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [supabase]);
 
   const fetchProfile = useCallback(async (authUser: User) => {
+    if (usesSharedDb) {
+      // First sign-in creates the profile. Games and sync move to this database
+      // in stage 2, so nothing is cached locally yet.
+      await supabase.rpc('ensure_profile');
+      const { data } = await supabase
+        .from('profiles')
+        .select('id, name, email, created_at')
+        .eq('auth_user_id', authUser.id)
+        .maybeSingle();
+      if (data) setProfile({ ...data, display_name: data.name } as unknown as Profile);
+      return;
+    }
+
     const { data } = await supabase
       .from('profiles')
       .select('*')
@@ -75,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Keep this account's data synced while it is signed in
   const userId = user?.id;
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || usesSharedDb) return;
     const engine = getSyncEngine();
     engine.start(userId);
     return () => engine.stop();
