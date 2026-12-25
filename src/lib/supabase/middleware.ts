@@ -33,7 +33,7 @@ export async function updateSession(request: NextRequest) {
   const isLoginPath = pathname.startsWith('/login');
 
   // A TV has no account
-  const isPublic = isLoginPath || pathname === '/auth/callback' || pathname === '/tv';
+  const isPublic = isLoginPath || ['/auth/callback', '/forgot-password', '/reset-password', '/tv'].includes(pathname);
 
   // If user is not authenticated and not signing in, redirect to login and remember the page
   if (!user && !isPublic) {

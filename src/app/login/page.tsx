@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import GoogleButton from '@/components/auth/GoogleButton';
 import { useAuth } from '@/contexts/AuthContext';
@@ -253,6 +254,13 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
                   error={signInPasswordError}
                   disabled={isLoading}
                 />
+
+                <Link
+                  href={`/forgot-password?next=${encodeURIComponent(next)}`}
+                  className="block py-1 text-right text-sm font-medium text-green-600 dark:text-green-500"
+                >
+                  Forgot password?
+                </Link>
 
                 <Button
                   type="submit"
