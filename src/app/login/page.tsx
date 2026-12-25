@@ -2,16 +2,27 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import GoogleButton from '@/components/auth/GoogleButton';
 import { useAuth } from '@/contexts/AuthContext';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
+import { joinCodeIn, safeNext } from '@/lib/next-path';
+import { getVenueForCode, type VenueBranding } from '@/lib/venues/api';
 
-export default function LoginPage() {
+interface LoginPageProps {
+  /** next: the page to open afterwards. failed: Google sign-in did not finish. */
+  searchParams: { next?: string; failed?: string };
+}
+
+export default function LoginPage({ searchParams }: LoginPageProps) {
+  const next = safeNext(searchParams.next);
+  const joinCode = joinCodeIn(next);
+  const [venue, setVenue] = useState<Omit<VenueBranding, 'id'> | null | undefined>(undefined);
   const router = useRouter();
   const { signIn, signUp, isAuthenticated } = useAuth();
 
   // Tab state
-  const [activeTab, setActiveTab] = useState<'signin' | 'signup'>('signin');
+  const [activeTab, setActiveTab] = useState<'signin' | 'signup'>(joinCode ? 'signup' : 'signin');
 
   // Sign In form state
   const [signInEmail, setSignInEmail] = useState('');
@@ -24,7 +35,7 @@ export default function LoginPage() {
 
   // UI state
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(searchParams.failed ? 'Google sign-in did not finish. Try again.' : '');
   const [signInEmailError, setSignInEmailError] = useState('');
   const [signInPasswordError, setSignInPasswordError] = useState('');
   const [signUpEmailError, setSignUpEmailError] = useState('');
@@ -34,9 +45,15 @@ export default function LoginPage() {
   // Redirect if already authenticated
   useEffect(() => {
     if (isAuthenticated) {
-      router.push('/');
+      router.replace(next);
     }
-  }, [isAuthenticated, router]);
+  }, [isAuthenticated, router, next]);
+
+  // Someone who scanned a QR code sees which venue it is for
+  useEffect(() => {
+    if (!joinCode) return;
+    getVenueForCode(joinCode).then(setVenue, () => undefined);
+  }, [joinCode]);
 
   // Validate email format
   const isValidEmail = (email: string) => {
@@ -144,12 +161,23 @@ export default function LoginPage() {
         {/* Logo and Title */}
         <div className="text-center mb-8">
           <div className="flex justify-center mb-4">
-            <div className="w-14 h-14 bg-green-600 rounded-xl flex items-center justify-center">
-              <span className="text-2xl font-bold text-white">BB</span>
-            </div>
+            {venue?.logo_url ? (
+              <img src={venue.logo_url} alt="" className="w-14 h-14 rounded-xl object-contain" />
+            ) : (
+              <div
+                className="w-14 h-14 bg-green-600 rounded-xl flex items-center justify-center"
+                style={{ backgroundColor: venue?.accent_color ?? undefined }}
+              >
+                <span className="text-2xl font-bold text-white">{venue ? venue.name.slice(0, 2).toUpperCase() : 'BB'}</span>
+              </div>
+            )}
           </div>
-          <h1 className="text-3xl font-bold text-white mb-2">Bar Room Buddies</h1>
-          <p className="text-gray-400">Your game companion for the bar</p>
+          <h1 className="text-3xl font-bold text-white mb-2 break-words">{venue?.name ?? 'Bar Room Buddies'}</h1>
+          <p className="text-gray-400">
+            {venue ? 'Sign in to check in and play'
+              : venue === null ? 'That QR code no longer works. Ask for the new one.'
+              : 'Your game companion for the bar'}
+          </p>
         </div>
 
         {/* Card Container */}
@@ -193,6 +221,8 @@ export default function LoginPage() {
               </div>
             )}
 
+            <GoogleButton next={next} onError={setError} />
+
             {/* Sign In Tab */}
             {activeTab === 'signin' && (
               <form onSubmit={handleSignIn} className="space-y-4">
@@ -207,7 +237,6 @@ export default function LoginPage() {
                     setSignInEmailError('');
                   }}
                   error={signInEmailError}
-                  autoFocus
                   disabled={isLoading}
                 />
 
@@ -265,7 +294,6 @@ export default function LoginPage() {
                     setSignUpEmailError('');
                   }}
                   error={signUpEmailError}
-                  autoFocus
                   disabled={isLoading}
                 />
 

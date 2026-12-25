@@ -36,6 +36,8 @@ export interface VenueDetails {
   code: string | null;
   members: VenueMember[];
   guests: VenueGuest[];
+  /** Profile ids of the members checked in now. */
+  here: string[];
 }
 
 const VENUE_COLUMNS = 'id, name, kind, leaderboard_visibility, accent_color, logo_url, closed_at';
@@ -81,14 +83,14 @@ export const getVenueBranding = (id: string) =>
   );
 
 /** Everyone who can be picked for a game. A guest linked to a member appears only as that member. */
-export function peopleIn({ members, guests }: Pick<VenueDetails, 'members' | 'guests'>) {
+export function peopleIn({ members, guests, here }: Pick<VenueDetails, 'members' | 'guests' | 'here'>) {
   const active = members.filter((m) => m.status === 'active');
   const ids = new Set(active.map((m) => m.profile_id));
   return [
-    ...active.map((m) => ({ kind: 'member' as const, id: m.profile_id, name: m.name })),
+    ...active.map((m) => ({ kind: 'member' as const, id: m.profile_id, name: m.name, here: here.includes(m.profile_id) })),
     ...guests
       .filter((g) => !g.linked_profile_id || !ids.has(g.linked_profile_id))
-      .map((g) => ({ kind: 'guest' as const, id: g.id, name: g.name })),
+      .map((g) => ({ kind: 'guest' as const, id: g.id, name: g.name, here: false })),
   ].sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -98,7 +100,7 @@ export async function getVenue(id: string): Promise<VenueDetails | null> {
   const role = await unwrap<VenueRole | null>(supabase.rpc('place_role', { p_place_id: id }));
   if (!role) return null;
 
-  const [venue, members, guests, code] = await Promise.all([
+  const [venue, members, guests, code, here] = await Promise.all([
     unwrap<Venue>(supabase.from('places').select(VENUE_COLUMNS).eq('id', id).single()),
     unwrap<VenueMember[]>(supabase.rpc('place_roster', { p_place_id: id })),
     unwrap<VenueGuest[]>(
@@ -108,15 +110,31 @@ export async function getVenue(id: string): Promise<VenueDetails | null> {
     unwrap<{ code: string } | null>(
       supabase.from('place_codes').select('code').eq('place_id', id).maybeSingle()
     ),
+    unwrap<{ profile_id: string }[]>(supabase.from('check_ins').select('profile_id').eq('place_id', id)),
   ]);
-  return { venue, role, members, guests, code: code?.code ?? null };
+  return { venue, role, members, guests, code: code?.code ?? null, here: here.map((c) => c.profile_id) };
 }
 
 export const createVenue = (name: string, kind: VenueKind) =>
   unwrap<string>(createClient().rpc('create_place', { p_name: name, p_kind: kind }));
 
-export const joinVenue = (code: string) =>
-  unwrap<string>(createClient().rpc('join_place', { p_code: code.replace(/[\s-]/g, '') }));
+/** Easier to read out and type. */
+export const formatCode = (code: string) => `${code.slice(0, 5)} ${code.slice(5)}`;
+
+/** Joins if needed, and checks in. Safe to repeat. */
+export async function joinVenue(code: string): Promise<string> {
+  const id = await unwrap<string>(createClient().rpc('join_place', { p_code: code.replace(/[\s-]/g, '') }));
+  await checkIn(id);
+  return id;
+}
+
+export const checkIn = (id: string) => unwrap<void>(createClient().rpc('check_in', { p_place_id: id }));
+
+export const checkOut = (id: string) => unwrap<void>(createClient().rpc('check_out', { p_place_id: id }));
+
+/** What a scanned code may show before signing in. Null when the code does not work. */
+export const getVenueForCode = (code: string) =>
+  unwrap<Omit<VenueBranding, 'id'> | null>(createClient().rpc('place_for_code', { p_code: code }));
 
 export const resetVenueCode = (id: string) =>
   unwrap<string>(createClient().rpc('reset_place_code', { p_place_id: id }));

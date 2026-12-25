@@ -14,12 +14,14 @@ interface PlayerPickerProps {
   reload: () => Promise<unknown>;
 }
 
-/** Tick people in the order they play. Each one shows their number. */
+/** Tick people in the order they play. Each one shows their number. Whoever is checked in comes first. */
 export default function PlayerPicker({ placeId, people, picked, onChange, reload }: PlayerPickerProps) {
   const toggle = (id: string) => onChange(picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id]);
+  const here = people.filter((p) => p.here);
+  const ordered = [...here, ...people.filter((p) => !p.here)];
   return (
     <Card padding="none" className="divide-y divide-gray-100 dark:divide-gray-700">
-      {people.map((p) => {
+      {ordered.map((p) => {
         const place = picked.indexOf(p.id) + 1;
         return (
           <button
@@ -39,7 +41,8 @@ export default function PlayerPicker({ placeId, people, picked, onChange, reload
               {place || ''}
             </span>
             <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-900 dark:text-white">{p.name}</span>
-            {p.kind === 'guest' && <span className="text-xs text-gray-500">Guest</span>}
+            {p.here ? <span className="text-xs text-green-700 dark:text-green-400">Here</span>
+              : p.kind === 'guest' && <span className="text-xs text-gray-500">Guest</span>}
           </button>
         );
       })}

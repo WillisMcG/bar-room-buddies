@@ -130,6 +130,8 @@ export interface Person {
   kind: 'member' | 'guest';
   id: string;
   name: string;
+  /** Checked in at the venue now. */
+  here?: boolean;
 }
 
 export interface NewEvent {

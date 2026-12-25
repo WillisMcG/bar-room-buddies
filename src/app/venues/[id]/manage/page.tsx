@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { Check, ChevronRight, Copy, RefreshCw } from 'lucide-react';
+import { Check, ChevronRight, Copy, Printer, RefreshCw } from 'lucide-react';
 import PageWrapper from '@/components/layout/PageWrapper';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
@@ -13,6 +14,7 @@ import Modal from '@/components/ui/Modal';
 import Section from '@/components/ui/Section';
 import AddGuest from '@/components/venues/AddGuest';
 import BrandingForm from '@/components/venues/BrandingForm';
+import JoinQr from '@/components/venues/JoinQr';
 import { useAuth } from '@/contexts/AuthContext';
 import { useVenue } from '@/contexts/VenueContext';
 import * as api from '@/lib/venues/api';
@@ -148,12 +150,16 @@ export default function ManageVenuePage() {
       {!dialog && error && <p role="alert" className="mb-4 text-sm text-red-500">{error}</p>}
 
       {code && isOpen && (
-        <Section title="Join code">
+        <Section title="QR code">
           <Card>
+            <JoinQr code={code} className="mx-auto mb-3 w-44 rounded-lg" />
             <p className="font-mono text-2xl font-bold tracking-widest text-center text-gray-900 dark:text-white" data-testid="join-code">
-              {code.slice(0, 5)} {code.slice(5)}
+              {api.formatCode(code)}
             </p>
-            <p className="text-xs text-gray-500 text-center mt-1 mb-4">Anyone with this code can join right away.</p>
+            <p className="text-xs text-gray-500 text-center mt-1 mb-4">Anyone who scans or types this can join and check in right away.</p>
+            <Link href={`/venues/${id}/qr`} className="block mb-2">
+              <Button className="w-full"><Printer className="w-4 h-4 mr-1" /> Print a Sign</Button>
+            </Link>
             <div className="flex gap-2">
               <Button variant="secondary" className="flex-1" onClick={() => void copyCode()}>
                 {copied ? <Check className="w-4 h-4 mr-1" /> : <Copy className="w-4 h-4 mr-1" />}
@@ -165,7 +171,7 @@ export default function ManageVenuePage() {
                 onClick={() => open({
                   type: 'confirm',
                   title: 'Reset the code?',
-                  text: 'The old code stops working. People who already joined stay members.',
+                  text: 'The old code stops working, and so do any signs you printed. People who already joined stay members.',
                   button: 'Reset Code',
                   run: () => api.resetVenueCode(id),
                 })}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ChevronRight, Plus } from 'lucide-react';
@@ -11,13 +11,17 @@ import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import LoadState from '@/components/ui/LoadState';
 import Section from '@/components/ui/Section';
+import { useAuth } from '@/contexts/AuthContext';
 import { useLoad } from '@/hooks/useLoad';
-import { getVenue, peopleIn } from '@/lib/venues/api';
+import { checkIn, checkOut, getVenue, peopleIn } from '@/lib/venues/api';
 import { countGames, listEvents } from '@/lib/venues/events';
 
 export default function VenueHomePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const { profile } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [checkInError, setCheckInError] = useState('');
   const { data, error, reload } = useLoad(useCallback(async () => {
     const [details, active, recent, games] = await Promise.all([
       getVenue(id), listEvents(id, { active: true, limit: 50 }), listEvents(id, { limit: 10 }), countGames(id),
@@ -38,6 +42,20 @@ export default function VenueHomePage() {
 
   const { venue, role, ...rest } = data.details;
   const people = peopleIn(rest).length;
+  const here = rest.members.filter((m) => rest.here.includes(m.profile_id));
+  const amHere = here.some((m) => m.profile_id === profile?.id);
+  const toggleCheckIn = async () => {
+    setBusy(true);
+    setCheckInError('');
+    try {
+      await (amHere ? checkOut(id) : checkIn(id));
+      await reload();
+    } catch (err) {
+      setCheckInError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <PageWrapper>
       {back}
@@ -54,6 +72,24 @@ export default function VenueHomePage() {
         <Button size="lg" className="w-full mb-6" onClick={() => router.push(`/venues/${id}/play`)}>
           <Plus className="w-5 h-5 mr-1" /> New Game
         </Button>
+      )}
+
+      {!venue.closed_at && (
+        <Section
+          title={`Here now (${here.length})`}
+          action={(
+            <Button size="sm" variant={amHere ? 'secondary' : 'primary'} disabled={busy} onClick={() => void toggleCheckIn()}>
+              {amHere ? 'Check Out' : 'Check In'}
+            </Button>
+          )}
+        >
+          <Card padding="sm" data-testid="here">
+            <p className="text-sm text-gray-700 dark:text-gray-300">
+              {here.map((m) => (m.profile_id === profile?.id ? `${m.name} (you)` : m.name)).join(', ') || 'Nobody has checked in yet.'}
+            </p>
+          </Card>
+          {checkInError && <p role="alert" className="mt-2 text-sm text-red-500">{checkInError}</p>}
+        </Section>
       )}
 
       {data.active.length > 0 && (
@@ -78,7 +114,7 @@ export default function VenueHomePage() {
         <Link href={`/venues/${id}/manage`} className="flex items-center justify-between p-4">
           <span>
             <span className="block text-sm font-medium text-gray-900 dark:text-white">{role === 'player' ? 'About This Venue' : 'Manage Venue'}</span>
-            <span className="block text-xs text-gray-500">{role === 'player' ? 'Members, guests and leaving' : 'Join code, members, guests and settings'}</span>
+            <span className="block text-xs text-gray-500">{role === 'player' ? 'Members, guests and leaving' : 'QR code, members, guests and settings'}</span>
           </span>
           <ChevronRight className="w-4 h-4 text-gray-400" />
         </Link>

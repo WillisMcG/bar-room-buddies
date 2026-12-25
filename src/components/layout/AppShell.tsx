@@ -6,9 +6,8 @@ import BottomNav from './BottomNav';
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isLoginPage = pathname === '/login';
-
-  if (isLoginPage) {
+  // Signing in and checking in have nowhere else to go yet
+  if (pathname === '/login' || pathname.startsWith('/join/')) {
     return <>{children}</>;
   }
 

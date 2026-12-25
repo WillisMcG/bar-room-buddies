@@ -5,6 +5,7 @@ A pool scorekeeping and statistics tracker for bars and pool halls. Track matche
 ## Features
 
 - Venues: a home, a shop or a bar, with owners, managers, players and guests
+- QR check-in: scan a venue's sign, sign in, and be on its list of who is here
 - Matches: singles, doubles and scotch doubles; one game, race to, or best of
 - Open table: a line of players, with four ways to decide who stays on
 - Tournaments: single or double elimination, singles or doubles
@@ -55,6 +56,10 @@ cp .env.example .env.local
 4. Point `.env.local` at a database that has the shared tables. They are in
    `supabase/shared`, and build on Pool League Manager's own migrations.
 
+   For Google sign-in, turn on the Google provider in the database's
+   Authentication settings, and add this app's address followed by `/**` to its
+   redirect URLs. The button appears once the provider is on.
+
 5. Run the development server:
 ```bash
 npm run dev
@@ -68,8 +73,9 @@ Open [http://localhost:3000](http://localhost:3000) to view the app.
 /src
   /app/venues       - Every venue screen; the rest is sign-in and settings
   /components
+    /auth          - Google sign-in button
     /events        - Setting up, scoring and showing games
-    /venues        - Venue guests and branding
+    /venues        - Venue guests, branding and QR code
     /layout        - Header, navigation, page wrapper
     /ui            - Reusable controls
   /contexts         - Signed-in account, current venue, theme
