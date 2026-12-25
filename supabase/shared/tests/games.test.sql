@@ -100,6 +100,26 @@ SELECT pg_temp.expect('pick who plays', 'player', format('select set_table(%s, 5
 SELECT pg_temp.expect('the line after picking', 'player', pg_temp.line('king_of_table'), '[5, 1][2, 3, 4]');
 SELECT pg_temp.expect('cannot pick someone who is not here', 'player', format('select set_table(%s, 5, 9)::text', pg_temp.v('king_of_table')), 'ERROR Pick two%');
 SELECT pg_temp.expect('a member not playing cannot touch it', 'stranger', format('select set_table(%s, 5, 1)::text', pg_temp.v('king_of_table')), 'ERROR You cannot%');
+
+-- Joining the line yourself
+SELECT pg_temp.expect('a member not in it cannot add others', 'stranger', format('select join_table(%s, %L)::text', pg_temp.v('king_of_table'), jsonb_build_array(pg_temp.g('g6', 0))), 'ERROR You cannot%');
+SELECT pg_temp.expect('someone from another venue cannot join', 'rival', format('select join_line(%s)::text', pg_temp.v('king_of_table')), 'ERROR You are not%');
+SELECT pg_temp.expect('signed out cannot join', 'anon', format('select join_line(%s)::text', pg_temp.v('king_of_table')), 'ERROR permission denied%');
+SELECT pg_temp.expect('singles takes no partner', 'stranger', format('select join_line(%s, %L)::text', pg_temp.v('king_of_table'), pg_temp.g('g6', 0)), 'ERROR Every team%');
+SELECT pg_temp.expect('a member joins', 'stranger', format('select join_line(%s)::text', pg_temp.v('king_of_table')), '');
+SELECT pg_temp.expect('at the back of the line', 'player', pg_temp.line('king_of_table'), '[5, 1][2, 3, 4, 6]');
+SELECT pg_temp.expect('but only once', 'stranger', format('select join_line(%s)::text', pg_temp.v('king_of_table')), 'ERROR Everyone%');
+SELECT pg_temp.expect('nor while on the table', 'player', format('select join_line(%s)::text', pg_temp.v('king_of_table')), 'ERROR Everyone%');
+SELECT pg_temp.expect('they can leave', 'stranger', format('select leave_table(%s, 6)::text', pg_temp.v('king_of_table')), '');
+SELECT pg_temp.expect('and come back as the same entry', 'stranger', format('select join_line(%s)::text', pg_temp.v('king_of_table')), '');
+SELECT pg_temp.expect('the line with the newcomer', 'player', pg_temp.line('king_of_table'), '[5, 1][2, 3, 4, 6]');
+SELECT pg_temp.expect('a match has no line', 'stranger', format('select join_line(%s)::text', pg_temp.v('m')), 'ERROR This event%');
+INSERT INTO v SELECT 'pairs', pg_temp.run('player', pg_temp.start('open_table', ', p_mode => ''doubles'', p_option => ''king_of_table''', pg_temp.m('player', 1), pg_temp.g('g1', 1), pg_temp.g('g5', 2), pg_temp.g('g3', 2)));
+SELECT pg_temp.expect('pairs need a partner', 'stranger', format('select join_line(%s)::text', pg_temp.v('pairs')), 'ERROR Every team%');
+SELECT pg_temp.expect('not one already playing', 'stranger', format('select join_line(%s, %L)::text', pg_temp.v('pairs'), pg_temp.g('g1', 0)), 'ERROR Everyone%');
+SELECT pg_temp.expect('not one from elsewhere', 'stranger', format('select join_line(%s, %L)::text', pg_temp.v('pairs'), pg_temp.g('bar guest', 0)), 'ERROR Everyone%');
+SELECT pg_temp.expect('a pair joins', 'stranger', format('select join_line(%s, %L)::text', pg_temp.v('pairs'), pg_temp.g('g4', 0)), '');
+SELECT pg_temp.expect('the pairs in line', 'player', pg_temp.line('pairs'), '[1, 2][3]');
 SELECT pg_temp.expect('game 1 again', 'player', pg_temp.play('king_of_table', 1, 1, 5), '');
 SELECT pg_temp.expect('end the night', 'player', format('select end_event(%s)::text', pg_temp.v('king_of_table')), '');
 SELECT pg_temp.expect('it kept its games', 'player', pg_temp.detail('king_of_table', '{games,0,sides,1,won}'), 'true');
@@ -206,6 +226,6 @@ SELECT pg_temp.expect('nobody adds one for everyone', 'owner', 'insert into game
 SELECT pg_temp.expect('nobody edits the built-in ones', 'owner', 'update game_types set name = ''X'' where place_id is null', '0 rows');
 SELECT pg_temp.expect('another venue does not see it', 'rival', 'select count(*) from game_types where name = ''Banks''', '0');
 SELECT pg_temp.expect('or play it', 'rival', format('select start_event(gen_random_uuid(), %s, ''match'', %L, ''[]'')', pg_temp.v('bar'), (SELECT id FROM game_types WHERE name = 'Banks')), 'ERROR Pick a game');
-SELECT pg_temp.expect('internal steps are closed: ' || f, 'owner', 'select ' || f, 'ERROR permission denied%') FROM unnest(ARRAY['settle_event(null)', 'advance_game(null)', 'seat_entry(null, 1, 1)', 'add_event_players(null, null)', 'lock_event(null)', 'build_bracket(null)', 'log_correction(null)']) f;
+SELECT pg_temp.expect('internal steps are closed: ' || f, 'owner', 'select ' || f, 'ERROR permission denied%') FROM unnest(ARRAY['settle_event(null)', 'advance_game(null)', 'seat_entry(null, 1, 1)', 'add_event_players(null, null)', 'lock_event(null)', 'build_bracket(null)', 'log_correction(null)', 'add_to_line(null, null)']) f;
 ROLLBACK;
 \echo ALL PASSED

@@ -7,11 +7,12 @@ import Card from '@/components/ui/Card';
 import Modal from '@/components/ui/Modal';
 import Section from '@/components/ui/Section';
 import LoadState from '@/components/ui/LoadState';
+import { useAuth } from '@/contexts/AuthContext';
 import type { EventActions } from '@/hooks/useEvent';
 import { useLoad } from '@/hooks/useLoad';
 import { getVenue, peopleIn } from '@/lib/venues/api';
 import {
-  ROTATIONS, joinTable, leaveTable, recordTableGame, resumeEvent, setTable, undoTableGame, type EventDetail,
+  ROTATIONS, joinLine, joinTable, leaveTable, recordTableGame, resumeEvent, setTable, undoTableGame, type EventDetail,
 } from '@/lib/venues/events';
 import { tableRecords } from '@/lib/venues/open-table';
 import EndEvent from './EndEvent';
@@ -20,15 +21,23 @@ import PlayerPicker from './PlayerPicker';
 import RenamePair from './RenamePair';
 import Saving from './Saving';
 
-function AddToTable({ event, actions, onDone }: { event: EventDetail; actions: EventActions; onDone: () => void }) {
+interface AddToTableProps {
+  event: EventDetail;
+  actions: EventActions;
+  /** Set when this person joins a table for pairs and only needs a partner. */
+  joining?: string;
+  onDone: () => void;
+}
+
+function AddToTable({ event, actions, joining, onDone }: AddToTableProps) {
   const { data: details, error, reload } = useLoad(useCallback(() => getVenue(event.place_id), [event.place_id]));
   const [picked, setPicked] = useState<string[]>([]);
   if (!details) return <LoadState error={error} retry={() => void reload()} />;
 
   const here = [...event.state!.table, ...event.state!.queue];
   const playing = new Set(event.entries.filter((e) => here.includes(e.entry)).flatMap((e) => e.players.map((p) => p.person)));
-  const people = peopleIn(details).filter((p) => !playing.has(p.id));
-  const size = event.mode === 'singles' ? 1 : 2;
+  const people = peopleIn(details).filter((p) => !playing.has(p.id) && p.id !== joining);
+  const size = event.mode === 'singles' || joining ? 1 : 2;
   const chosen = picked.flatMap((id) => people.find((p) => p.id === id) ?? []);
   return (
     <>
@@ -38,9 +47,9 @@ function AddToTable({ event, actions, onDone }: { event: EventDetail; actions: E
       <Button
         className="w-full"
         disabled={actions.busy || chosen.length !== size}
-        onClick={async () => { if (await actions.run(() => joinTable(event.id, chosen))) onDone(); }}
+        onClick={async () => { if (await actions.run(() => (joining ? joinLine(event.id, chosen[0]) : joinTable(event.id, chosen)))) onDone(); }}
       >
-        {chosen.length < size ? (size === 1 ? 'Pick a player' : 'Pick two partners') : 'Add to the Line'}
+        {chosen.length < size ? (joining ? 'Pick your partner' : size === 1 ? 'Pick a player' : 'Pick two partners') : joining ? 'Join the Line' : 'Add to the Line'}
       </Button>
       {actions.error && <p role="alert" className="mt-3 text-sm text-red-500">{actions.error}</p>}
     </>
@@ -48,9 +57,12 @@ function AddToTable({ event, actions, onDone }: { event: EventDetail; actions: E
 }
 
 export default function OpenTableView({ event, actions }: { event: EventDetail; actions: EventActions }) {
-  const [dialog, setDialog] = useState<'add' | 'pick' | null>(null);
+  const [dialog, setDialog] = useState<'add' | 'join' | 'pick' | null>(null);
   const [next, setNext] = useState<number[]>([]);
+  const { profile } = useAuth();
   const state = event.state!;
+  const inLine = event.entries.some((e) =>
+    [...state.table, ...state.queue].includes(e.entry) && e.players.some((p) => p.person === profile?.id));
   const active = event.status === 'active';
   const canPlay = active && event.can_score;
   const pending = actions.unsaved.table as number | undefined;
@@ -60,7 +72,7 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
   const scores = tableRecords(event);
   const winsOf = (entry: number) => scores.find((s) => s.entry === entry)?.wins ?? 0;
   const close = () => { setDialog(null); actions.clearError(); };
-  const show = (which: 'add' | 'pick') => { actions.clearError(); setNext([]); setDialog(which); };
+  const show = (which: 'add' | 'join' | 'pick') => { actions.clearError(); setNext([]); setDialog(which); };
 
   return (
     <>
@@ -132,6 +144,16 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
               </div>
             ))}
           </Card>
+          {profile && !inLine && (
+            <Button
+              size="lg"
+              className="w-full mt-3"
+              disabled={actions.busy || pending !== undefined}
+              onClick={() => (event.mode === 'singles' ? void actions.run(() => joinLine(event.id)) : show('join'))}
+            >
+              Join the Line
+            </Button>
+          )}
         </Section>
       )}
 
@@ -169,6 +191,9 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
 
       <Modal isOpen={dialog === 'add'} onClose={close} title={event.mode === 'singles' ? 'Add a player' : 'Add a pair'}>
         <AddToTable event={event} actions={actions} onDone={close} />
+      </Modal>
+      <Modal isOpen={dialog === 'join'} onClose={close} title="Who is your partner?">
+        <AddToTable event={event} actions={actions} joining={profile?.id} onDone={close} />
       </Modal>
       <Modal isOpen={dialog === 'pick'} onClose={close} title="Who plays now?">
         <div className="grid grid-cols-2 gap-2 mb-4 max-h-[50vh] overflow-y-auto">

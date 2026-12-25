@@ -315,6 +315,10 @@ export const setTable = (eventId: string, one: number, two: number) =>
 export const joinTable = (eventId: string, players: Person[], teamName?: string) =>
   rpc<void>('join_table', { p_event_id: eventId, p_players: players.map((p) => playerRow(p, 0, teamName)) });
 
+/** Puts the person using the app in line, with a partner if the table plays pairs. */
+export const joinLine = (eventId: string, partner?: Person) =>
+  rpc<void>('join_line', { p_event_id: eventId, p_partner: partner ? playerRow(partner, 0) : null });
+
 export const leaveTable = (eventId: string, entry: number) =>
   rpc<void>('leave_table', { p_event_id: eventId, p_entry: entry });
 

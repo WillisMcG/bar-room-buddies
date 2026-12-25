@@ -23,7 +23,7 @@ export default function EventRow({ placeId, event }: { placeId: string; event: E
           </span>
         )}
       </span>
-      {event.status === 'active' && <Badge variant="success">Playing</Badge>}
+      {event.status === 'active' && <Badge variant="success">{event.kind === 'open_table' ? 'Open to join' : 'Playing'}</Badge>}
       <ChevronRight className="w-4 h-4 shrink-0 text-gray-400" />
     </Link>
   );
