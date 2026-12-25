@@ -1,3 +1,4 @@
+import FitName from '@/components/tv/FitName';
 import type { EventDetail, SideNumber } from '@/lib/venues/events';
 
 export const TEAM_COLORS: Record<SideNumber, string> = {
@@ -18,10 +19,10 @@ export default function TeamScore({ event, team, large = false }: { event: Event
         </p>
         <p className={`text-gray-500 dark:text-gray-400 ${large ? 'text-xl' : 'text-xs'}`}>{wins} win{wins === 1 ? '' : 's'}</p>
       </div>
-      <ul className={large ? `mt-5 ${players.length > 8 ? 'space-y-1 text-xl' : 'space-y-3 text-3xl'}` : 'mt-2 space-y-1 text-sm'}>
+      <ul className={large ? `mt-4 ${players.length > 5 ? 'grid grid-cols-2 gap-x-6 gap-y-1 text-xl' : 'space-y-1 text-3xl'}` : 'mt-2 space-y-1 text-sm'}>
         {players.map((p, i) => (
-          <li key={i} data-testid="team-player" className="flex justify-between gap-2 text-gray-900 dark:text-white">
-            <span className="min-w-0 truncate">{p.name}</span>
+          <li key={i} data-testid="team-player" className="flex items-center justify-between gap-2 text-gray-900 dark:text-white">
+            {large ? <FitName>{p.name}</FitName> : <span className="min-w-0 truncate">{p.name}</span>}
             <span className="font-semibold tabular-nums">{p.points}</span>
           </li>
         ))}
