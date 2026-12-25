@@ -21,17 +21,17 @@ const TABLE_MAP = {
 
 type DexieTableName = keyof typeof TABLE_MAP;
 
+const PULL_PAGE_SIZE = 500;
+
 export class SyncEngine {
   private isRunning = false;
   private intervalId: ReturnType<typeof setInterval> | null = null;
   private syncInProgress = false;
+  private handleOnline = () => { void this.syncAll(); };
 
   async start(intervalMs = 30000) {
     if (this.isRunning) return;
     this.isRunning = true;
-
-    // Initial sync
-    await this.syncAll();
 
     // Periodic sync
     this.intervalId = setInterval(() => {
@@ -41,11 +41,15 @@ export class SyncEngine {
     }, intervalMs);
 
     // Sync on reconnect
-    window.addEventListener('online', () => this.syncAll());
+    window.addEventListener('online', this.handleOnline);
+
+    // Initial sync (last, so stop() can cancel the timer and listener meanwhile)
+    await this.syncAll();
   }
 
   stop() {
     this.isRunning = false;
+    window.removeEventListener('online', this.handleOnline);
     if (this.intervalId) {
       clearInterval(this.intervalId);
       this.intervalId = null;
@@ -107,7 +111,8 @@ export class SyncEngine {
     const counts = await Promise.all(
       tables.map(async (tableName) => {
         try {
-          return await db[tableName].where('synced').equals(0).count();
+          // Booleans are not valid IndexedDB keys, so `synced` can't be queried by index
+          return await (db[tableName] as any).filter((r: any) => !r.synced).count();
         } catch {
           return 0;
         }
@@ -130,8 +135,7 @@ export class SyncEngine {
 
     try {
       unsynced = await (db[dexieTable] as any)
-        .where('synced')
-        .equals(0)
+        .filter((r: T) => !r.synced)
         .toArray();
     } catch {
       return;
@@ -153,12 +157,7 @@ export class SyncEngine {
           .upsert(mapped, { onConflict: 'id' });
 
         if (!error) {
-          // Mark all in this chunk as synced
-          const ids = chunk.map((r) => r.id);
-          await (db[dexieTable] as any)
-            .where('id')
-            .anyOf(ids)
-            .modify({ synced: true });
+          await this.markSynced(dexieTable, chunk, mapFn);
         } else {
           console.error(`Push ${supabaseTable} error:`, error.message);
           // Fall back to one-by-one so partial failures don't block everything
@@ -169,7 +168,7 @@ export class SyncEngine {
                 .upsert(mapFn(record), { onConflict: 'id' });
 
               if (!singleErr) {
-                await (db[dexieTable] as any).update(record.id, { synced: true });
+                await this.markSynced(dexieTable, [record], mapFn);
               }
             } catch (e) {
               console.error(`Push single ${supabaseTable} error:`, e);
@@ -180,6 +179,26 @@ export class SyncEngine {
         console.error(`Push ${supabaseTable} batch error:`, e);
       }
     }
+  }
+
+  /**
+   * Mark pushed records as synced, except any edited while the upload was in
+   * flight: those stay unsynced so the newer version goes up next cycle.
+   */
+  private async markSynced<T extends { id: string; synced: boolean }>(
+    dexieTable: DexieTableName,
+    pushed: T[],
+    mapFn: (record: T) => Record<string, unknown>,
+  ) {
+    const sent = new Map(pushed.map((r) => [r.id, JSON.stringify(mapFn(r))]));
+    await (db[dexieTable] as any)
+      .where('id')
+      .anyOf(Array.from(sent.keys()))
+      .modify((current: T) => {
+        if (JSON.stringify(mapFn(current)) === sent.get(current.id)) {
+          current.synced = true;
+        }
+      });
   }
 
   // ============================================================
@@ -195,68 +214,72 @@ export class SyncEngine {
 
     try {
       const lastSync = await db.syncMeta.get(syncMetaKey);
-      let query = supabase.from(supabaseTable).select('*');
+      const pullStartedAt = new Date().toISOString();
 
-      // Incremental pull if we have a timestamp column and a previous sync time
-      if (timestampCol && lastSync?.value) {
-        query = query.gte(timestampCol, lastSync.value);
-      }
+      // Fetch every page; an unpaged query would silently drop rows past the limit
+      for (let from = 0; ; from += PULL_PAGE_SIZE) {
+        let query = supabase.from(supabaseTable).select('*');
 
-      // Limit pull size to avoid overwhelming the client
-      const { data, error } = await query.limit(500);
-
-      if (error || !data) {
-        if (error) console.error(`Pull ${supabaseTable} error:`, error.message);
-        return;
-      }
-
-      for (const remote of data) {
-        const existing = await (db[dexieTable] as any).get(remote.id);
-
-        if (!existing) {
-          // New remote record — add locally
-          await (db[dexieTable] as any).put({
-            ...remote,
-            synced: true,
-            // Preserve local-only fields that don't exist on remote
-            ...(dexieTable === 'profiles' ? { avatar_blob: null } : {}),
-            ...(dexieTable === 'venues' ? { logo_blob: null } : {}),
-          });
-        } else if (existing.synced !== false) {
-          // Local is already synced — check if remote is newer (last-write-wins)
-          if (timestampCol) {
-            const remoteTime = new Date(remote[timestampCol]).getTime();
-            const localTimestamp = (existing as any)[timestampCol];
-            const localTime = localTimestamp ? new Date(localTimestamp).getTime() : 0;
-
-            if (remoteTime >= localTime) {
-              await (db[dexieTable] as any).put({
-                ...remote,
-                synced: true,
-                ...(dexieTable === 'profiles' ? { avatar_blob: existing.avatar_blob || null } : {}),
-                ...(dexieTable === 'venues' ? { logo_blob: existing.logo_blob || null } : {}),
-              });
-            }
-          } else {
-            // No timestamp column — remote wins for already-synced records
-            await (db[dexieTable] as any).put({
-              ...remote,
-              synced: true,
-              ...(dexieTable === 'profiles' ? { avatar_blob: existing.avatar_blob || null } : {}),
-              ...(dexieTable === 'venues' ? { logo_blob: existing.logo_blob || null } : {}),
-            });
-          }
+        // Incremental pull if we have a timestamp column and a previous sync time
+        if (timestampCol && lastSync?.value) {
+          query = query.gte(timestampCol, lastSync.value);
         }
-        // If local is unsynced (synced === false), keep local version — it pushes next cycle
+
+        const { data, error } = await query
+          .order('id')
+          .range(from, from + PULL_PAGE_SIZE - 1);
+
+        if (error || !data) {
+          if (error) console.error(`Pull ${supabaseTable} error:`, error.message);
+          return;
+        }
+
+        for (const remote of data) {
+          await this.saveRemote(dexieTable, timestampCol, remote);
+        }
+
+        if (data.length < PULL_PAGE_SIZE) break;
       }
 
       await db.syncMeta.put({
         key: syncMetaKey,
-        value: new Date().toISOString(),
+        value: pullStartedAt,
       });
     } catch (e) {
       console.error(`Pull ${supabaseTable} error:`, e);
     }
+  }
+
+  /** Store one remote row locally, unless the local copy is unsynced or newer. */
+  private async saveRemote(
+    dexieTable: DexieTableName,
+    timestampCol: string | null,
+    remote: any,
+  ) {
+    const table = db[dexieTable] as any;
+
+    // Transaction: a local edit can't slip in between the read and the write
+    await db.transaction('rw', table, async () => {
+      const existing = await table.get(remote.id);
+
+      // Unsynced local changes win; they push next cycle
+      if (existing && !existing.synced) return;
+
+      // Last write wins
+      if (existing && timestampCol && existing[timestampCol]) {
+        const remoteTime = new Date(remote[timestampCol]).getTime();
+        const localTime = new Date(existing[timestampCol]).getTime();
+        if (remoteTime < localTime) return;
+      }
+
+      await table.put({
+        ...remote,
+        synced: true,
+        // Preserve local-only fields that don't exist on remote
+        ...(dexieTable === 'profiles' ? { avatar_blob: existing?.avatar_blob || null } : {}),
+        ...(dexieTable === 'venues' ? { logo_blob: existing?.logo_blob || null } : {}),
+      });
+    });
   }
 
   // ============================================================
@@ -335,9 +358,9 @@ export class SyncEngine {
     participant_ids: s.participant_ids,
     table_player_ids: s.table_player_ids,
     waiting_queue: s.waiting_queue,
-    teams: JSON.stringify(s.teams || []),
-    table_team_ids: s.table_team_ids ? JSON.stringify(s.table_team_ids) : null,
-    waiting_team_queue: JSON.stringify(s.waiting_team_queue || []),
+    teams: s.teams || [],
+    table_team_ids: s.table_team_ids || null,
+    waiting_team_queue: s.waiting_team_queue || [],
     venue_id: s.venue_id,
     local_updated_at: s.local_updated_at,
   });
@@ -354,8 +377,8 @@ export class SyncEngine {
     completed_at: sg.completed_at,
     prev_table_players: sg.prev_table_players,
     prev_queue: sg.prev_queue,
-    prev_table_teams: sg.prev_table_teams ? JSON.stringify(sg.prev_table_teams) : null,
-    prev_team_queue: JSON.stringify(sg.prev_team_queue || []),
+    prev_table_teams: sg.prev_table_teams || null,
+    prev_team_queue: sg.prev_team_queue || [],
   });
 
   private mapTournament = (t: any) => ({

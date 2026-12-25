@@ -54,7 +54,7 @@ export async function updateTeamName(
   teamId: string,
   newName: string
 ): Promise<void> {
-  await db.teams.update(teamId, { team_name: newName.trim() });
+  await db.teams.update(teamId, { team_name: newName.trim(), synced: false });
 }
 
 /**
