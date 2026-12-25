@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
+import { VenueProvider } from '@/contexts/VenueContext';
 import AppShell from '@/components/layout/AppShell';
-import AppInitializer from '@/components/AppInitializer';
 
 export const metadata: Metadata = {
   title: 'Bar Room Buddies',
@@ -37,8 +37,9 @@ export default function RootLayout({
       <body className="font-sans">
         <ThemeProvider>
           <AuthProvider>
-            <AppInitializer />
-            <AppShell>{children}</AppShell>
+            <VenueProvider>
+              <AppShell>{children}</AppShell>
+            </VenueProvider>
           </AuthProvider>
         </ThemeProvider>
       </body>

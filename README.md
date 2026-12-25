@@ -4,22 +4,25 @@ A pool scorekeeping and statistics tracker for bars and pool halls. Track matche
 
 ## Features
 
-- Real-time match scorekeeping
-- Player profiles and statistics
-- Leaderboards with win percentage
-- Head-to-head match history
-- Support for multiple game types (8-Ball, 9-Ball, 10-Ball, Straight Pool, custom)
-- Offline-first architecture with local storage
-- Cloud sync via Supabase
-- Dark/Light theme support
-- Venue branding customization
+- Venues: a home, a shop or a bar, with owners, managers, players and guests
+- Matches: singles, doubles and scotch doubles; one game, race to, or best of
+- Open table: a line of players, with four ways to decide who stays on
+- Tournaments: single or double elimination, singles or doubles
+- Team round robin: 8-Ball for points between two random teams
+- Everyone at a venue can follow and score the same game on their own phone
+- Player stats, head-to-head records, rankings and history for each venue
+- Built-in games (8-Ball, 9-Ball, 10-Ball, Straight Pool) and a venue's own
+- Venue logo and color, dark and light themes
+
+The app needs a connection. If it drops for a moment, a score that was just
+entered is kept on the phone and sent again until it is saved.
 
 ## Tech Stack
 
 - **Frontend**: Next.js 14, React 18, TypeScript
 - **Styling**: Tailwind CSS
-- **Database**: Supabase (PostgreSQL) + Dexie (IndexedDB)
-- **State**: React Context + Local Storage
+- **Database**: Supabase (PostgreSQL), shared with Pool League Manager
+- **State**: React Context
 - **Authentication**: Supabase Auth
 - **Icons**: Lucide React
 
@@ -49,10 +52,8 @@ npm install
 cp .env.example .env.local
 ```
 
-4. For local Supabase development:
-```bash
-npm run supabase:start
-```
+4. Point `.env.local` at a database that has the shared tables. They are in
+   `supabase/shared`, and build on Pool League Manager's own migrations.
 
 5. Run the development server:
 ```bash
@@ -65,19 +66,17 @@ Open [http://localhost:3000](http://localhost:3000) to view the app.
 
 ```
 /src
-  /app              - Next.js app pages
-  /components       - React components
+  /app/venues       - Every venue screen; the rest is sign-in and settings
+  /components
+    /events        - Setting up, scoring and showing games
+    /venues        - Venue guests and branding
     /layout        - Header, navigation, page wrapper
-    /ui            - Reusable UI components
-  /contexts         - React context providers
-  /hooks            - Custom React hooks
-  /lib              - Utility functions and libraries
-    /db            - Dexie database setup
-    /supabase      - Supabase clients
-    /sync          - Sync engine for Supabase
-  /types            - TypeScript type definitions
-/public             - Static assets
-/supabase           - Database migrations and seed data
+    /ui            - Reusable controls
+  /contexts         - Signed-in account, current venue, theme
+  /hooks            - Loading data, and following a live game
+  /lib/venues       - Database calls, stats and brackets
+/supabase/shared     - Tables and rules in the shared database, with tests
+/supabase/migrations - The original database, kept for reference
 ```
 
 ## Available Scripts
@@ -86,41 +85,7 @@ Open [http://localhost:3000](http://localhost:3000) to view the app.
 - `npm run build` - Build for production
 - `npm run start` - Start production server
 - `npm run lint` - Run ESLint
-- `npm run supabase:start` - Start local Supabase
-- `npm run supabase:reset` - Reset local database
-- `npm run supabase:migrate` - Push migrations to local Supabase
-
-## Features
-
-### Match Tracking
-- Create matches between players
-- Support for different game formats (Single, Race To, Best Of)
-- Real-time score tracking
-- Match history and completion status
-
-### Player Statistics
-- Win/loss records
-- Win percentage
-- Current and longest streaks
-- Head-to-head matchups
-- Statistics filtered by game type and time period
-
-### Game Types
-- System game types (8-Ball, 9-Ball, 10-Ball, Straight Pool)
-- Custom game type creation
-- Configurable match formats and rules
-
-### Leaderboards
-- Global rankings
-- Filtered by game type
-- Time period filtering (All Time, 30 Days, 90 Days)
-- Minimum match threshold for ranking
-
-### Offline Support
-- Local-first database with IndexedDB
-- Automatic sync when online
-- Pending changes indicator
-- Conflict resolution with server
+- `npm run test` - Run the unit tests
 
 ## License
 

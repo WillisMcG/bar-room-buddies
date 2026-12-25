@@ -21,7 +21,6 @@ export default function LoginPage() {
   const [signUpEmail, setSignUpEmail] = useState('');
   const [signUpPassword, setSignUpPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [venueName, setVenueName] = useState('');
 
   // UI state
   const [isLoading, setIsLoading] = useState(false);
@@ -128,8 +127,7 @@ export default function LoginPage() {
       const { error: authError } = await signUp(
         signUpEmail,
         signUpPassword,
-        displayName.trim(),
-        venueName.trim() || undefined
+        displayName.trim()
       );
       if (authError) {
         setError(authError);
@@ -296,16 +294,6 @@ export default function LoginPage() {
                     setDisplayNameError('');
                   }}
                   error={displayNameError}
-                  disabled={isLoading}
-                />
-
-                <Input
-                  id="venue-name"
-                  label="Venue Name (Optional)"
-                  type="text"
-                  placeholder="Your bar or venue"
-                  value={venueName}
-                  onChange={(e) => setVenueName(e.target.value)}
                   disabled={isLoading}
                 />
 

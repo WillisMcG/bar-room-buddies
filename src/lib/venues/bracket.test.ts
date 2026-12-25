@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { bracketRounds, standings } from './bracket';
+import type { EventGame } from './events';
+
+type Row = [bracket: 'winners' | 'losers' | 'final', round: number, winner: number | null, loser: number | null];
+const games = (rows: Row[]) =>
+  rows.map(([bracket, round, winner, loser], i) => ({
+    id: String(i), position: i + 1, round, bracket, status: loser === null ? (winner ? 'bye' : 'scheduled') : 'completed',
+    sides: [{ side: 1, is_empty: false, entry: winner, won: loser ? true : null }, { side: 2, is_empty: winner !== null && loser === null, entry: loser, won: loser ? false : null }],
+  })) as unknown as EventGame[];
+
+describe('standings', () => {
+  it('ranks single elimination, sharing places within a round', () => {
+    const list = games([['winners', 1, 1, null], ['winners', 1, 4, 5], ['winners', 1, 2, 7], ['winners', 1, 3, 6],
+      ['winners', 2, 1, 4], ['winners', 2, 2, 3], ['winners', 3, 1, 2]]);
+    expect(standings({ games: list, bracket: 'single', winner: 1 })).toEqual([
+      { place: 1, entry: 1 }, { place: 2, entry: 2 }, { place: 3, entry: 4 }, { place: 3, entry: 3 },
+      { place: 5, entry: 5 }, { place: 5, entry: 7 }, { place: 5, entry: 6 },
+    ]);
+  });
+
+  it('gives known places while a tournament is still going', () => {
+    const list = games([['winners', 1, 1, 4], ['winners', 1, 2, null]]);
+    list[1].status = 'scheduled';
+    list[1].sides[1].entry = 3;
+    list[1].sides[1].is_empty = false;
+    expect(standings({ games: list, bracket: 'single', winner: null })).toEqual([{ place: 3, entry: 4 }]);
+  });
+
+  it('does not count a first loss in double elimination', () => {
+    const list = games([['winners', 1, 1, 4], ['winners', 1, 2, 3], ['winners', 2, 1, 2],
+      ['losers', 1, 3, 4], ['losers', 2, 3, 2], ['final', 1, 3, 1]]);
+    expect(standings({ games: list, bracket: 'double', winner: 3 }).map((s) => s.entry)).toEqual([3, 1, 2, 4]);
+    expect(standings({ games: list, bracket: 'double', winner: 3 }).map((s) => s.place)).toEqual([1, 2, 3, 4]);
+    expect(bracketRounds(list).losers.map((r) => r.title)).toEqual(['Losers round 1', 'Losers final']);
+  });
+});

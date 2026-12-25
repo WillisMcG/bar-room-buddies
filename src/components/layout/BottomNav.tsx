@@ -2,47 +2,52 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Target, Users, Trophy, Settings } from 'lucide-react';
+import { Home, Settings, Target, Trophy, Users } from 'lucide-react';
+import { useVenue } from '@/contexts/VenueContext';
 import { cn } from '@/lib/utils';
 
-const navItems = [
-  { href: '/', label: 'Home', icon: Home },
-  { href: '/play', label: 'Play', icon: Target },
-  { href: '/players', label: 'Players', icon: Users },
-  { href: '/leaderboard', label: 'Ranks', icon: Trophy },
-  { href: '/settings', label: 'Settings', icon: Settings },
+const ITEMS = [
+  { path: '', label: 'Home', icon: Home, also: ['/events', '/history', '/manage'] },
+  { path: '/play', label: 'Play', icon: Target, also: ['/game-types'] },
+  { path: '/players', label: 'Players', icon: Users, also: [] },
+  { path: '/leaderboard', label: 'Ranks', icon: Trophy, also: [] },
 ];
+
+const isUnder = (pathname: string, path: string) => pathname === path || pathname.startsWith(`${path}/`);
 
 export default function BottomNav() {
   const pathname = usePathname();
+  const { venueId } = useVenue();
+  // Without a venue there is nothing to play, so those tabs lead to the list
+  const base = venueId ? `/venues/${venueId}` : '/venues';
+  const items = [
+    ...ITEMS.map(({ path, also, ...item }) => ({
+      ...item,
+      href: venueId ? base + path : base,
+      isActive: path === ''
+        ? pathname === base || also.some((p) => isUnder(pathname, base + p))
+        : [path, ...also].some((p) => isUnder(pathname, base + p)),
+    })),
+    { label: 'Settings', icon: Settings, href: '/settings', isActive: pathname === '/settings' },
+  ];
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 safe-area-bottom">
       <div className="flex items-center justify-around h-16 max-w-lg mx-auto">
-        {navItems.map((item) => {
-          const isActive =
-            item.href === '/'
-              ? pathname === '/'
-              : item.href === '/play'
-              ? pathname.startsWith('/play') || pathname.startsWith('/match') || pathname.startsWith('/session') || pathname.startsWith('/tournament')
-              : pathname.startsWith(item.href);
-
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                'flex flex-col items-center justify-center w-full h-full gap-0.5 transition-colors',
-                isActive
-                  ? 'text-green-600 dark:text-green-400'
-                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
-              )}
-            >
-              <item.icon className="w-5 h-5" />
-              <span className="text-[10px] font-medium">{item.label}</span>
-            </Link>
-          );
-        })}
+        {items.map((item) => (
+          <Link
+            key={item.label}
+            href={item.href}
+            aria-current={item.isActive ? 'page' : undefined}
+            className={cn(
+              'flex flex-col items-center justify-center w-full h-full gap-0.5 transition-colors',
+              item.isActive ? 'text-green-600 dark:text-green-400' : 'text-gray-500 dark:text-gray-400'
+            )}
+          >
+            <item.icon className="w-5 h-5" />
+            <span className="text-[10px] font-medium">{item.label}</span>
+          </Link>
+        ))}
       </div>
     </nav>
   );

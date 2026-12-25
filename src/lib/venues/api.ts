@@ -1,10 +1,7 @@
 import { createClient } from '@/lib/supabase/client';
 
-/**
- * Venues live in the database shared with Pool League Manager, where a venue is
- * called a "place". Set NEXT_PUBLIC_SHARED_DB=true only when the app points at it.
- */
-export const usesSharedDb = process.env.NEXT_PUBLIC_SHARED_DB === 'true';
+/** Where this device keeps the venue it last opened. */
+export const CURRENT_VENUE_KEY = 'brb_current_venue';
 
 export type VenueRole = 'owner' | 'manager' | 'player';
 export type VenueKind = 'private' | 'business';
@@ -15,6 +12,8 @@ export interface Venue {
   kind: VenueKind;
   leaderboard_visibility: 'members' | 'public';
   accent_color: string | null;
+  /** The image itself, as a data URL. */
+  logo_url: string | null;
   closed_at: string | null;
 }
 
@@ -39,7 +38,7 @@ export interface VenueDetails {
   guests: VenueGuest[];
 }
 
-const VENUE_COLUMNS = 'id, name, kind, leaderboard_visibility, accent_color, closed_at';
+const VENUE_COLUMNS = 'id, name, kind, leaderboard_visibility, accent_color, logo_url, closed_at';
 
 type Result<T> = { data: T | null; error: { code?: string; message: string } | null };
 
@@ -54,7 +53,8 @@ export async function unwrap<T>(request: PromiseLike<Result<T>>): Promise<T> {
   if (error.code === 'P0001') throw new Error(error.message);
   console.error('Venue request failed:', error);
   // 23503: something else still refers to the row
-  if (error.code === '23503') throw new Error('This guest has played games, so they cannot be deleted.');
+  if (error.code === '23503') throw new Error('This has been used in games, so it cannot be deleted.');
+  if (error.code === '23505') throw new Error('That already exists.');
   if (!error.code) throw new ConnectionError('That did not work. Check your connection and try again.');
   throw new Error('Something went wrong. Please try again.');
 }
@@ -70,6 +70,26 @@ export async function listVenues(profileId: string): Promise<{ venue: Venue; rol
   return (rows as unknown as { role: VenueRole; place: Venue }[])
     .map(({ role, place }) => ({ role, venue: place }))
     .sort((a, b) => a.venue.name.localeCompare(b.venue.name));
+}
+
+export type VenueBranding = Pick<Venue, 'id' | 'name' | 'accent_color' | 'logo_url'>;
+
+/** Null when the person is not a member. */
+export const getVenueBranding = (id: string) =>
+  unwrap<VenueBranding | null>(
+    createClient().from('places').select('id, name, accent_color, logo_url').eq('id', id).maybeSingle()
+  );
+
+/** Everyone who can be picked for a game. A guest linked to a member appears only as that member. */
+export function peopleIn({ members, guests }: Pick<VenueDetails, 'members' | 'guests'>) {
+  const active = members.filter((m) => m.status === 'active');
+  const ids = new Set(active.map((m) => m.profile_id));
+  return [
+    ...active.map((m) => ({ kind: 'member' as const, id: m.profile_id, name: m.name })),
+    ...guests
+      .filter((g) => !g.linked_profile_id || !ids.has(g.linked_profile_id))
+      .map((g) => ({ kind: 'guest' as const, id: g.id, name: g.name })),
+  ].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Null when the venue does not exist or the person is not a member. */
@@ -116,11 +136,11 @@ export const closeVenue = (id: string) =>
 
 export const updateVenue = (
   id: string,
-  changes: Partial<Pick<Venue, 'name' | 'leaderboard_visibility' | 'accent_color'>>
+  changes: Partial<Pick<Venue, 'name' | 'leaderboard_visibility' | 'accent_color' | 'logo_url'>>
 ) => unwrap(createClient().from('places').update(changes).eq('id', id).select('id').single());
 
 export const addGuest = (id: string, name: string) =>
-  unwrap(createClient().from('place_guests').insert({ place_id: id, name }).select('id').single());
+  unwrap<{ id: string }>(createClient().from('place_guests').insert({ place_id: id, name }).select('id').single());
 
 export const renameGuest = (guestId: string, name: string) =>
   unwrap(createClient().from('place_guests').update({ name }).eq('id', guestId).select('id').single());

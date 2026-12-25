@@ -2,13 +2,13 @@
 
 import Link from 'next/link';
 import { useTheme } from '@/contexts/ThemeContext';
-import { useAuth } from '@/contexts/AuthContext';
-import { Sun, Moon, Wifi, WifiOff } from 'lucide-react';
+import { useVenue } from '@/contexts/VenueContext';
+import { Sun, Moon, WifiOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 export default function Header() {
-  const { theme, toggleTheme, venue } = useTheme();
-  const { venue: authVenue } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const { branding } = useVenue();
   const [isOnline, setIsOnline] = useState(true);
 
   useEffect(() => {
@@ -29,19 +29,19 @@ export default function Header() {
   return (
     <header className="sticky top-0 z-40 bg-white/80 dark:bg-gray-900/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-800">
       <div className="flex items-center justify-between h-14 px-4 max-w-lg mx-auto">
-        <Link href="/" className="flex items-center gap-2">
-          {(authVenue?.logo_url || venue.logoUrl) ? (
-            <img src={authVenue?.logo_url || venue.logoUrl || ''} alt={authVenue?.name || venue.name || ''} className="w-7 h-7 rounded" />
+        <Link href="/" className="flex items-center gap-2 min-w-0">
+          {branding?.logo_url ? (
+            <img src={branding.logo_url} alt="" className="w-7 h-7 rounded" />
           ) : (
             <div
-              className="w-7 h-7 rounded flex items-center justify-center text-white font-bold text-xs"
+              className="w-7 h-7 shrink-0 rounded flex items-center justify-center text-white font-bold text-xs"
               style={{ backgroundColor: 'var(--accent-color)' }}
             >
-              BB
+              {(branding?.name ?? 'BB').slice(0, 2).toUpperCase()}
             </div>
           )}
-          <span className="font-bold text-gray-900 dark:text-white text-sm">
-            {authVenue?.name || venue.name || 'Bar Room Buddies'}
+          <span className="truncate font-bold text-gray-900 dark:text-white text-sm">
+            {branding?.name ?? 'Bar Room Buddies'}
           </span>
         </Link>
 

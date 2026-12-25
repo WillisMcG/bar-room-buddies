@@ -1,0 +1,123 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { ChevronRight, Trophy } from 'lucide-react';
+import Card from '@/components/ui/Card';
+import Section from '@/components/ui/Section';
+import type { EventActions } from '@/hooks/useEvent';
+import { bracketRounds, isBye, isReady, standings } from '@/lib/venues/bracket';
+import { formatLabel, type EventDetail, type EventGame } from '@/lib/venues/events';
+import BracketTree from './BracketTree';
+import EndEvent from './EndEvent';
+import RenamePair from './RenamePair';
+
+const TABS = [['bracket', 'Bracket'], ['games', 'Games'], ['places', 'Places']] as const;
+
+function GameList({ title, games, hrefOf }: { title: string; games: EventGame[]; hrefOf: (game: EventGame) => string }) {
+  if (games.length === 0) return null;
+  return (
+    <Section title={title}>
+      <Card padding="none" className="divide-y divide-gray-100 dark:divide-gray-700">
+        {games.map((game) => (
+          <Link key={game.id} href={hrefOf(game)} data-testid="list-game" className="flex items-center gap-3 p-3">
+            <span className="min-w-0 flex-1">
+              {game.sides.map((s) => (
+                <span key={s.side} className="flex justify-between gap-3 text-sm">
+                  <span className={`truncate text-gray-900 dark:text-white ${s.won ? 'font-bold' : ''}`}>{s.name}</span>
+                  <span className="tabular-nums text-gray-600 dark:text-gray-300">{game.racks.length > 0 ? s.score : ''}</span>
+                </span>
+              ))}
+            </span>
+            <ChevronRight className="w-4 h-4 text-gray-400" />
+          </Link>
+        ))}
+      </Card>
+    </Section>
+  );
+}
+
+export default function TournamentView({ event, actions }: { event: EventDetail; actions: EventActions }) {
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>('bracket');
+  const { winners, losers, final } = bracketRounds(event.games);
+  const real = event.games.filter((g) => !isBye(g));
+  const done = real.filter((g) => g.status === 'completed');
+  const nameOf = (entry: number) => event.entries.find((e) => e.entry === entry)?.name;
+  const hrefOf = (game: EventGame) => `/venues/${event.place_id}/events/${event.id}/${game.id}`;
+  const places = standings(event);
+
+  return (
+    <>
+      <h1 className="text-xl font-bold text-gray-900 dark:text-white break-words">{event.name ?? 'Tournament'}</h1>
+      <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
+        {event.game} · {formatLabel(event.format, event.target)} · {event.bracket === 'double' ? 'Double' : 'Single'} elimination
+      </p>
+
+      <Card padding="sm" className="mb-4 text-center">
+        {event.winner ? (
+          <p className="inline-flex items-center gap-2 font-semibold text-gray-900 dark:text-white">
+            <Trophy className="w-5 h-5 text-yellow-500" /> {nameOf(event.winner)} wins the tournament
+          </p>
+        ) : event.status !== 'active' ? (
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            {event.status === 'cancelled' ? 'Discarded. These games do not count.' : 'Ended early, with no winner.'}
+          </p>
+        ) : (
+          <>
+            <p className="text-sm text-gray-600 dark:text-gray-300 mb-2">{done.length} of {real.length} games played</p>
+            <div className="h-1.5 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
+              <div className="h-full bg-green-600" style={{ width: `${(done.length / real.length) * 100}%` }} />
+            </div>
+          </>
+        )}
+      </Card>
+      {actions.error && <p role="alert" className="text-sm text-red-500 text-center mb-4">{actions.error}</p>}
+
+      <div role="tablist" className="grid grid-cols-3 rounded-lg bg-gray-200 dark:bg-gray-800 p-1 mb-4">
+        {TABS.map(([value, label]) => (
+          <button
+            key={value}
+            role="tab"
+            aria-selected={tab === value}
+            onClick={() => setTab(value)}
+            className={`rounded-md py-1.5 text-sm font-medium text-gray-900 dark:text-white ${tab === value ? 'bg-white dark:bg-gray-600 shadow-sm' : ''}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'bracket' && (
+        <>
+          {losers.length === 0 ? <BracketTree rounds={winners} hrefOf={hrefOf} /> : (
+            <>
+              <Section title="Winners bracket"><BracketTree rounds={winners} hrefOf={hrefOf} /></Section>
+              <Section title="Losers bracket"><BracketTree rounds={losers} hrefOf={hrefOf} /></Section>
+              {final && <Section title="Grand final"><BracketTree rounds={[{ title: 'Winner takes it', games: [final] }]} hrefOf={hrefOf} /></Section>}
+            </>
+          )}
+        </>
+      )}
+      {tab === 'games' && (
+        <>
+          <GameList title="Ready to play" games={real.filter(isReady)} hrefOf={hrefOf} />
+          <GameList title="Finished" games={[...done].sort((a, b) => b.completed_at!.localeCompare(a.completed_at!))} hrefOf={hrefOf} />
+        </>
+      )}
+      {tab === 'places' && (
+        <Card padding="none" className="divide-y divide-gray-100 dark:divide-gray-700 mb-6">
+          {places.length === 0 && <p className="p-4 text-sm text-gray-500">Nobody is out yet.</p>}
+          {places.map(({ place, entry }) => (
+            <p key={entry} data-testid="place" className="flex gap-3 px-4 py-3 text-sm">
+              <span className="w-6 text-right tabular-nums text-gray-500">{place}</span>
+              <span className="min-w-0 truncate font-medium text-gray-900 dark:text-white">{nameOf(entry)}</span>
+            </p>
+          ))}
+        </Card>
+      )}
+
+      <RenamePair event={event} actions={actions} />
+      <EndEvent event={event} actions={actions} />
+    </>
+  );
+}
