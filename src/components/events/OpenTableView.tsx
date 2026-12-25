@@ -13,6 +13,7 @@ import { getVenue, peopleIn } from '@/lib/venues/api';
 import {
   ROTATIONS, joinTable, leaveTable, recordTableGame, resumeEvent, setTable, undoTableGame, type EventDetail,
 } from '@/lib/venues/events';
+import { tableRecords } from '@/lib/venues/open-table';
 import EndEvent from './EndEvent';
 import EventTables from './EventTables';
 import PlayerPicker from './PlayerPicker';
@@ -56,13 +57,7 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
   const played = event.games;
   const last = played[played.length - 1];
   const nameOf = (entry: number) => event.entries.find((e) => e.entry === entry)?.name ?? 'Former player';
-  const scores = event.entries
-    .map(({ entry, name }) => {
-      const sides = played.flatMap((g) => g.sides).filter((s) => s.entry === entry);
-      const wins = sides.filter((s) => s.won).length;
-      return { entry, name, wins, losses: sides.length - wins };
-    })
-    .sort((a, b) => b.wins - a.wins || a.losses - b.losses);
+  const scores = tableRecords(event);
   const winsOf = (entry: number) => scores.find((s) => s.entry === entry)?.wins ?? 0;
   const close = () => { setDialog(null); actions.clearError(); };
   const show = (which: 'add' | 'pick') => { actions.clearError(); setNext([]); setDialog(which); };

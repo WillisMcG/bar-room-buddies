@@ -79,15 +79,15 @@ export default function TvPage() {
 
   return (
     <div className="dark">
-      <div className="fixed inset-0 flex flex-col bg-gray-950 p-8 text-white">
+      <div className="fixed inset-0 flex flex-col bg-gray-950 p-8 text-white" style={{ backgroundImage: 'radial-gradient(ellipse at top, #0a4a24, #030712 75%)' }}>
         {data && slide ? (
           <>
-            <header className="mb-6 flex items-center gap-4">
+            <header className="mb-5 flex items-center gap-4">
               {data.venue.logo_url && <img src={data.venue.logo_url} alt="" className="h-14 w-14 rounded-lg object-contain" />}
-              <p className="max-w-[30%] truncate text-2xl font-semibold text-gray-300">{data.venue.name}</p>
+              <p className="max-w-[30%] truncate text-3xl font-bold text-gray-200">{data.venue.name}</p>
               <div className="min-w-0 flex-1 text-right">
-                <h1 className="truncate text-3xl font-bold">{slide.title}</h1>
-                {slide.subtitle && <p className="truncate text-lg text-gray-400">{slide.subtitle}</p>}
+                <h1 className="truncate text-4xl font-black">{slide.title}</h1>
+                {slide.subtitle && <p className="truncate text-xl text-gray-300">{slide.subtitle}</p>}
               </div>
             </header>
             <main key={slide.key} className="min-h-0 flex-1">{slide.body}</main>

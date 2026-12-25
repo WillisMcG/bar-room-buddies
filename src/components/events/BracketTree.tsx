@@ -1,9 +1,8 @@
 import Link from 'next/link';
-import FitName from '@/components/tv/FitName';
 import { isBye, isReady, type BracketRound } from '@/lib/venues/bracket';
 import type { EventGame, Table } from '@/lib/venues/events';
 
-function GameCard({ game, tables, href, wholeNames }: { game: EventGame; tables: Table[]; href?: string; wholeNames?: boolean }) {
+function GameCard({ game, tables, href }: { game: EventGame; tables: Table[]; href?: string }) {
   if (isBye(game)) {
     const entry = game.sides.find((s) => s.entry !== null);
     return (
@@ -24,7 +23,7 @@ function GameCard({ game, tables, href, wholeNames }: { game: EventGame; tables:
         <span key={s.side} className={`flex items-center gap-1.5 px-2 h-7 text-xs ${s.side === 2 ? 'border-t border-gray-100 dark:border-gray-700' : ''}`}>
           <span className="w-4 shrink-0 text-right tabular-nums text-gray-400">{s.entry ?? ''}</span>
           <span className={`min-w-0 flex-1 truncate ${s.won ? 'font-bold text-green-700 dark:text-green-400' : s.name ? 'text-gray-900 dark:text-white' : 'text-gray-400'}`}>
-            {wholeNames && s.name ? <FitName>{s.name}</FitName> : s.name ?? 'To be decided'}
+            {s.name ?? 'To be decided'}
           </span>
           {started && <span className={`tabular-nums ${s.won ? 'font-bold text-green-700 dark:text-green-400' : 'text-gray-500'}`}>{s.score}</span>}
         </span>
@@ -47,15 +46,13 @@ interface BracketProps {
   tables: Table[];
   /** Without it, games are not links. */
   hrefOf?: (game: EventGame) => string;
-  /** Fits long names in instead of cutting them off. */
-  wholeNames?: boolean;
 }
 
 /**
  * Rounds side by side. Every game sits in the middle of an equal share of the
  * height, which lines it up with the two games that lead to it.
  */
-export function BracketColumns({ rounds, tables, hrefOf, wholeNames }: BracketProps) {
+function BracketColumns({ rounds, tables, hrefOf }: BracketProps) {
   return (
     <div className="inline-flex gap-8">
       {rounds.map((round, r) => {
@@ -67,7 +64,7 @@ export function BracketColumns({ rounds, tables, hrefOf, wholeNames }: BracketPr
             <div className="flex-1 flex flex-col">
               {round.games.map((game, i) => (
                 <div key={game.id} className="relative flex-1 flex items-center min-h-[5.75rem]">
-                  <GameCard game={game} tables={tables} href={hrefOf?.(game)} wholeNames={wholeNames} />
+                  <GameCard game={game} tables={tables} href={hrefOf?.(game)} />
                   {r > 0 && <span className="absolute right-full top-1/2 w-4 bracket-hline" />}
                   {next !== undefined && (merges ? (
                     <span className={`absolute left-full w-4 border-r-2 border-gray-300 dark:border-gray-600 ${

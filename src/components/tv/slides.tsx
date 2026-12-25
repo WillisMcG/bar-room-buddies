@@ -1,14 +1,18 @@
 import type { ReactNode } from 'react';
-import { Trophy } from 'lucide-react';
-import { BracketColumns } from '@/components/events/BracketTree';
-import TeamScore, { TEAM_COLORS } from '@/components/events/TeamScore';
-import { bracketPages, bracketRounds, isBye, isReady } from '@/lib/venues/bracket';
+import { Crown, Trophy } from 'lucide-react';
+import { TEAM_COLORS } from '@/components/events/TeamScore';
+import { bracketPages, bracketRounds, isBye, isReady, standings } from '@/lib/venues/bracket';
 import {
-  KIND_LABELS, formatLabel, inLine, versus, type EventDetail, type EventGame, type Table,
+  KIND_LABELS, ROTATIONS, formatLabel, inLine, type EventDetail, type EventGame, type Table,
 } from '@/lib/venues/events';
+import { kingOf } from '@/lib/venues/open-table';
 import type { TvScreen } from '@/lib/venues/tv';
-import Fit from './Fit';
 import FitName from './FitName';
+import { MatchSlide, matchFooter } from './MatchSlide';
+import { OpenTableSlide, openTableFooter } from './OpenTableSlide';
+import { RoundRobinSlide, TopScorers } from './RoundRobinSlide';
+import TvBracket from './TvBracket';
+import { FooterCard, Names, Panel, nameOf } from './parts';
 
 export interface Slide {
   key: string;
@@ -21,30 +25,32 @@ export interface Slide {
   footer: ReactNode;
 }
 
-const nameOf = (event: EventDetail, entry: number) => event.entries.find((e) => e.entry === entry)?.name ?? '';
-const titleOf = (event: EventDetail) => event.name ?? KIND_LABELS[event.kind];
+const titleOf = (event: EventDetail) =>
+  event.name ?? ROTATIONS.find((r) => r.value === event.state?.rotation)?.label ?? KIND_LABELS[event.kind];
 
 /** Where a waiting game will be played, as far as anyone can know. */
 const placeFor = (event: EventDetail) => (event.tables.length === 1 ? event.tables[0].name : 'First free table');
 
-function Side({ name, score, won, color }: { name: string | null; score?: number; won?: boolean | null; color?: string }) {
+function Side({ name, score, won, color, crown }: { name: string | null; score?: number; won?: boolean | null; color?: string; crown?: boolean }) {
   return (
-    <p className={`flex items-center justify-between gap-4 ${won ? 'text-green-400' : color ?? ''}`}>
+    <div className={`flex items-center justify-between gap-3 ${won ? 'text-green-400' : color ?? ''}`}>
+      {crown && <Crown className="h-8 w-8 shrink-0 text-yellow-400" fill="currentColor" />}
       <FitName>{name}</FitName>
       {score !== undefined && <span className="tabular-nums text-white">{score}</span>}
-    </p>
+    </div>
   );
 }
 
 function TableCard({ label, event, game, large }: { label: string; event?: EventDetail; game?: EventGame; large: boolean }) {
   const state = event?.kind === 'open_table' ? event.state : null;
+  const king = state && kingOf(event!)?.entry;
   return (
-    <div data-testid="tv-table" className={`flex min-h-0 min-w-0 flex-col justify-center overflow-hidden rounded-xl border-2 p-4 ${game || state ? 'border-green-600 bg-gray-900' : 'border-gray-800'}`}>
-      <p className="flex justify-between gap-3 text-lg">
-        <span className="truncate font-bold text-green-500">{label}</span>
-        {event && <span className="truncate text-gray-400">{event.kind === 'match' ? `${event.game}, ${formatLabel(event.format, event.target)}` : titleOf(event)}</span>}
+    <Panel data-testid="tv-table" tone={game || state ? 'green' : 'plain'} className="flex flex-col overflow-hidden p-4">
+      <p className="flex items-baseline justify-between gap-3">
+        <span className={`truncate font-black text-green-400 ${large ? 'text-3xl' : 'text-2xl'}`}>{label}</span>
+        {event && <span className="truncate text-lg text-gray-300">{event.kind === 'match' ? `${event.game}, ${formatLabel(event.format, event.target)}` : titleOf(event)}</span>}
       </p>
-      <div className={`mt-2 font-semibold ${large ? 'text-4xl leading-snug' : 'text-2xl'}`}>
+      <div className={`my-auto font-bold ${large ? 'space-y-2 text-4xl leading-snug' : 'text-2xl'}`}>
         {game && game.sides.map((s) => (
           <Side
             key={s.side}
@@ -53,15 +59,15 @@ function TableCard({ label, event, game, large }: { label: string; event?: Event
             color={event!.kind === 'team_round_robin' ? TEAM_COLORS[s.side] : undefined}
           />
         ))}
-        {state && state.table.map((entry) => <Side key={entry} name={nameOf(event!, entry)} />)}
-        {!game && !state && <p className="text-gray-500">Free</p>}
+        {state && state.table.map((entry) => <Side key={entry} name={nameOf(event!, entry)} crown={entry === king} />)}
+        {!game && !state && <p className="text-center text-gray-500">Free</p>}
       </div>
       {state && (
-        <p className="mt-2 break-words text-lg leading-snug text-gray-400">
-          {state.queue.length > 0 ? `Next: ${state.queue.slice(0, 3).map((entry) => nameOf(event!, entry)).join(', ')}` : 'Nobody waiting'}
+        <p className={`break-words leading-snug text-gray-300 ${large ? 'text-xl' : 'text-base'}`}>
+          {state.queue.length > 0 ? `Next: ${state.queue.slice(0, large ? 3 : 1).map((entry) => nameOf(event!, entry)).join(', ')}` : 'Nobody waiting'}
         </p>
       )}
-    </div>
+    </Panel>
   );
 }
 
@@ -79,32 +85,28 @@ function TablesSlide({ data }: { data: TvScreen }) {
   // Matches and open tables that were started without picking a table
   const loose = live.filter((e) => e.tables.length === 0 && (e.kind === 'open_table' || e.kind === 'match'));
   const count = data.tables.length + loose.length;
-  if (count === 0) return <p className="flex h-full items-center justify-center text-4xl text-gray-400">No games on right now</p>;
+  if (count === 0) return <p className="flex h-full items-center justify-center text-5xl font-bold text-gray-300">No games on right now</p>;
   return (
     <div className="grid h-full auto-rows-fr gap-4" style={{ gridTemplateColumns: `repeat(${columnsFor(count)}, minmax(0, 1fr))` }}>
-      {data.tables.map((table) => <TableCard key={table.id} large={count <= 6} label={table.name} {...onTable(table)} />)}
-      {loose.map((event) => <TableCard key={event.id} large={count <= 6} label={KIND_LABELS[event.kind]} event={event} game={event.games.find((g) => g.status === 'scheduled')} />)}
+      {data.tables.map((table) => <TableCard key={table.id} large={count <= 3} label={table.name} {...onTable(table)} />)}
+      {loose.map((event) => <TableCard key={event.id} large={count <= 3} label={KIND_LABELS[event.kind]} event={event} game={event.games.find((g) => g.status === 'scheduled')} />)}
     </div>
   );
 }
 
 /** A game in the bottom row. */
 function GameCard({ label, event, game, playing = false }: { label: string; event: EventDetail; game: EventGame; playing?: boolean }) {
-  const isTeams = event.kind === 'team_round_robin';
   return (
-    <div className={`flex min-w-0 flex-1 flex-col justify-center rounded-lg border-2 px-3 py-2 ${playing ? 'border-green-600' : 'border-gray-700'}`}>
-      <p className={`text-base font-bold leading-tight ${playing ? 'text-green-500' : 'text-gray-400'}`}>{label}</p>
-      <div className="mt-1 text-xl font-semibold">
-        {game.sides.map((s) => (
-          <Side
-            key={s.side}
-            name={s.name}
-            score={playing && event.format !== 'single' ? s.score : undefined}
-            color={isTeams ? TEAM_COLORS[s.side] : undefined}
-          />
-        ))}
-      </div>
-    </div>
+    <FooterCard label={label} tone={playing ? 'green' : 'plain'}>
+      {game.sides.map((s) => (
+        <Side
+          key={s.side}
+          name={s.name}
+          score={playing && event.format !== 'single' ? s.score : undefined}
+          color={event.kind === 'team_round_robin' ? TEAM_COLORS[s.side] : undefined}
+        />
+      ))}
+    </FooterCard>
   );
 }
 
@@ -123,12 +125,18 @@ function tablesFooter(data: TvScreen) {
     .flatMap((event) => inLine(event.games).map((game) => ({ event, game })))
     .sort((a, b) => a.game.turn! - b.game.turn!);
   return next.length > 0 ? <NextGames games={next.slice(0, 4)} />
-    : data.tables.length > 0 ? <p className="self-center text-xl text-gray-400">Nobody waiting for a table</p> : null;
+    : data.tables.length > 0 ? <p className="self-center text-2xl text-gray-300">Nobody waiting for a table</p> : null;
 }
 
 /** What is on each table, then who is next. */
 function tournamentFooter(event: EventDetail) {
-  if (event.status !== 'active') return null;
+  if (event.status !== 'active') {
+    return standings(event).slice(1, 5).map(({ place, entry }) => (
+      <FooterCard key={entry} label={place === 2 ? '2nd place' : place === 3 ? '3rd place' : `${place}th place`}>
+        <div><FitName>{nameOf(event, entry)}</FitName></div>
+      </FooterCard>
+    ));
+  }
   const hasTables = event.tables.length > 0;
   const now = (hasTables ? event.tables.flatMap((t) => event.games.find((g) => g.table_id === t.id) ?? [])
     : event.games.filter((g) => g.status === 'scheduled' && g.racks.length > 0)).slice(0, 4);
@@ -146,84 +154,59 @@ function tournamentSlides(event: EventDetail): Slide[] {
   const real = event.games.filter((g) => !isBye(g));
   const subtitle = `${event.game}, ${formatLabel(event.format, event.target)}`;
   const progress = `${real.filter((g) => g.status === 'completed').length} of ${real.length} games played`;
-  const last = final ? [{ title: 'Grand final', games: [final] }] : [];
-  const parts = [
+  const parts: { label: string; body: ReactNode }[] = [
     ...bracketPages(winners).map((rounds) => ({ label: final ? 'Winners bracket' : '', rounds })),
     ...bracketPages(losers).map((rounds) => ({ label: 'Losers bracket', rounds })),
-    ...(final && final.sides.every((s) => s.entry !== null) ? [{ label: 'Grand final', rounds: last }] : []),
-    // Nobody has got that far yet
-  ].filter(({ rounds }) => rounds.some((r) => r.games.some((g) => g.sides.some((s) => s.entry !== null))));
-  return parts.map(({ label, rounds }, i) => ({
+    // Leaves out the parts nobody has reached yet
+  ].filter(({ rounds }) => rounds.some((r) => r.games.some((g) => g.sides.some((s) => s.entry !== null))))
+    .map(({ label, rounds }) => ({ label, body: <TvBracket rounds={rounds} tables={event.tables} /> }));
+  if (final && final.sides.every((s) => s.entry !== null)) {
+    parts.push({ label: 'Grand final', body: <MatchSlide event={event} game={final} /> });
+  }
+  return parts.map(({ label, body }, i) => ({
     key: `${event.id}-${i}`,
     topic: event.id,
     title: titleOf(event),
     subtitle: [label, subtitle, event.winner ? '' : progress].filter(Boolean).join(' · '),
-    body: (
-      <div className="flex h-full flex-col">
-        {event.winner && (
-          <p className="mb-4 flex items-center justify-center gap-3 text-4xl font-bold">
-            <Trophy className="h-10 w-10 text-yellow-500" /> {nameOf(event, event.winner)} wins
-          </p>
-        )}
-        <div className="min-h-0 flex-1"><Fit><BracketColumns rounds={rounds} tables={event.tables} wholeNames /></Fit></div>
+    body: event.winner ? (
+      <div className="grid h-full grid-cols-[22rem_1fr] gap-8">
+        <Panel tone="gold" className="flex flex-col items-center justify-center gap-4 p-6 text-center">
+          <Trophy className="h-28 w-28 text-yellow-400" />
+          <p className="text-2xl font-black uppercase tracking-widest text-yellow-400">Winner</p>
+          <Names event={event} entry={event.winner} />
+        </Panel>
+        <div className="min-h-0 min-w-0">{body}</div>
       </div>
-    ),
+    ) : body,
     footer: tournamentFooter(event),
   }));
 }
 
-function RoundRobinSlide({ event }: { event: EventDetail }) {
-  const waiting = event.games.filter((g) => g.status === 'scheduled');
-  const now = waiting.filter((g) => g.table_id);
-  const decider = waiting.find((g) => g.is_decider);
-  const pair = (g: EventGame) => g.sides.map((s) => <Side key={s.side} name={s.name} color={TEAM_COLORS[s.side]} />);
-  return (
-    <div className="grid h-full grid-cols-[1fr_1.1fr_1fr] gap-6">
-      <TeamScore event={event} team={1} large />
-      <div className="flex min-h-0 flex-col gap-4 overflow-hidden border-x border-gray-800 px-6">
-        {event.status !== 'active' ? (
-          <p className="my-auto text-center text-5xl font-bold">
-            {event.winner && <Trophy className="mx-auto mb-4 h-16 w-16 text-yellow-500" />}
-            {event.winner ? `Team ${event.winner} wins` : 'Ended level'}
-          </p>
-        ) : (
-          <>
-            <div className={`grid gap-3 ${event.tables.length > 3 ? 'grid-cols-2' : ''}`}>
-              {event.tables.slice(0, 6).map((t) => {
-                const game = now.find((g) => g.table_id === t.id);
-                return (
-                  <div key={t.id} data-testid="tv-table" className={`rounded-xl border-2 px-4 py-3 ${game ? 'border-green-600 bg-gray-900' : 'border-gray-800'}`}>
-                    <p className="truncate text-lg font-bold text-green-500">{t.name}</p>
-                    <div className="text-2xl font-semibold">{game ? pair(game) : <p className="text-gray-500">{t.in_use ? 'Other game' : 'No game'}</p>}</div>
-                  </div>
-                );
-              })}
-            </div>
-            {decider && <p className="text-center text-3xl font-bold">All level! {versus(decider)}</p>}
-            <p className="mt-auto text-center text-lg text-gray-400">{waiting.length} game{waiting.length === 1 ? '' : 's'} left</p>
-          </>
-        )}
-      </div>
-      <TeamScore event={event} team={2} large />
-    </div>
-  );
+function roundRobinFooter(event: EventDetail) {
+  if (event.status !== 'active') return <TopScorers event={event} />;
+  const next = event.tables.length > 0 ? inLine(event.games) : event.games.filter((g) => g.status === 'scheduled');
+  return <NextGames games={next.slice(0, 4).map((game) => ({ event, game }))} />;
 }
 
-function roundRobinFooter(event: EventDetail) {
-  const next = event.tables.length > 0 ? inLine(event.games) : event.games.filter((g) => g.status === 'scheduled');
-  return event.status === 'active' ? <NextGames games={next.slice(0, 4).map((game) => ({ event, game }))} /> : null;
+function eventSlides(event: EventDetail): Slide[] {
+  if (event.kind === 'tournament') return tournamentSlides(event);
+  const where = event.tables.map((t) => t.name).join(', ');
+  const slide = { key: event.id, topic: event.id, title: titleOf(event), subtitle: [event.game, where].filter(Boolean).join(' · ') };
+  if (event.kind === 'team_round_robin') {
+    return [{ ...slide, subtitle: event.game, body: <RoundRobinSlide event={event} />, footer: roundRobinFooter(event) }];
+  }
+  if (event.kind === 'open_table') return [{ ...slide, body: <OpenTableSlide event={event} />, footer: openTableFooter(event) }];
+  const game = event.games[0];
+  return game ? [{ ...slide, body: <MatchSlide event={event} game={game} />, footer: matchFooter(event, game) }] : [];
 }
 
 /** Everything the TV can show now. */
 export function slidesFor(data: TvScreen): Slide[] {
-  const slides: Slide[] = data.events.flatMap((event) =>
-    event.kind === 'tournament' ? tournamentSlides(event)
-      : event.kind === 'team_round_robin' ? [{
-        key: event.id, topic: event.id, title: titleOf(event), subtitle: event.game, body: <RoundRobinSlide event={event} />, footer: roundRobinFooter(event),
-      }] : []);
-  const needsTables = data.tables.length > 0 || slides.length === 0
-    || data.events.some((e) => e.kind === 'match' || e.kind === 'open_table');
-  if (needsTables) slides.unshift({ key: 'tables', topic: 'tables', title: 'Tables', subtitle: '', body: <TablesSlide data={data} />, footer: tablesFooter(data) });
+  const slides = data.events.flatMap(eventSlides);
+  // With one table, the event on it already says it all
+  if (data.tables.length > 1 || slides.length === 0 || data.pinned === 'tables') {
+    slides.unshift({ key: 'tables', topic: 'tables', title: 'Tables', subtitle: '', body: <TablesSlide data={data} />, footer: tablesFooter(data) });
+  }
   const pinned = slides.filter((s) => s.topic === data.pinned);
   return pinned.length > 0 ? pinned : slides;
 }

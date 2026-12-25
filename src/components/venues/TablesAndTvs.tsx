@@ -54,8 +54,7 @@ export default function TablesAndTvs({ placeId }: { placeId: string }) {
   const views = [
     { value: '', label: 'Everything in turn' },
     { value: 'tables', label: 'Tables only' },
-    ...data.events.filter((e) => e.kind === 'tournament' || e.kind === 'team_round_robin')
-      .map((e) => ({ value: e.id, label: e.name ?? KIND_LABELS[e.kind] })),
+    ...data.events.map((e) => ({ value: e.id, label: e.name ?? KIND_LABELS[e.kind] })),
   ];
   const errorText = error && <p role="alert" className="p-3 text-sm text-red-500">{error}</p>;
 
