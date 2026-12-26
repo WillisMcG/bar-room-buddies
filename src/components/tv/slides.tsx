@@ -12,7 +12,7 @@ import { MatchSlide, matchFooter } from './MatchSlide';
 import { OpenTableSlide, openTableFooter } from './OpenTableSlide';
 import { RoundRobinSlide, TopScorers } from './RoundRobinSlide';
 import TvBracket from './TvBracket';
-import { FooterCard, Names, Panel, nameOf } from './parts';
+import { FooterCard, Names, Panel, Players, nameOf } from './parts';
 
 export interface Slide {
   key: string;
@@ -31,11 +31,23 @@ const titleOf = (event: EventDetail) =>
 /** Where a waiting game will be played, as far as anyone can know. */
 const placeFor = (event: EventDetail) => (event.tables.length === 1 ? event.tables[0].name : 'First free table');
 
-function Side({ name, score, won, color, crown }: { name: string | null; score?: number; won?: boolean | null; color?: string; crown?: boolean }) {
+interface SideProps {
+  event: EventDetail;
+  entry: number | null;
+  name: string | null;
+  score?: number;
+  color?: string;
+  crown?: boolean;
+}
+
+function Side({ event, entry, name, score, color, crown }: SideProps) {
   return (
-    <div className={`flex items-center justify-between gap-3 ${won ? 'text-green-400' : color ?? ''}`}>
+    <div className={`flex items-center justify-between gap-3 ${color ?? ''}`}>
       {crown && <Crown className="h-8 w-8 shrink-0 text-yellow-400" fill="currentColor" />}
-      <FitName>{name}</FitName>
+      <div className="min-w-0 flex-1">
+        <div><FitName>{name}</FitName></div>
+        <Players event={event} entry={entry} className="text-base" />
+      </div>
       {score !== undefined && <span className="tabular-nums text-white">{score}</span>}
     </div>
   );
@@ -54,12 +66,14 @@ function TableCard({ label, event, game, large }: { label: string; event?: Event
         {game && game.sides.map((s) => (
           <Side
             key={s.side}
+            event={event!}
+            entry={s.entry}
             name={s.name}
             score={event!.format === 'single' ? undefined : s.score}
             color={event!.kind === 'team_round_robin' ? TEAM_COLORS[s.side] : undefined}
           />
         ))}
-        {state && state.table.map((entry) => <Side key={entry} name={nameOf(event!, entry)} crown={entry === king} />)}
+        {state && state.table.map((entry) => <Side key={entry} event={event!} entry={entry} name={nameOf(event!, entry)} crown={entry === king} />)}
         {!game && !state && <p className="text-center text-gray-500">Free</p>}
       </div>
       {state && (
@@ -101,6 +115,8 @@ function GameCard({ label, event, game, playing = false }: { label: string; even
       {game.sides.map((s) => (
         <Side
           key={s.side}
+          event={event}
+          entry={s.entry}
           name={s.name}
           score={playing && event.format !== 'single' ? s.score : undefined}
           color={event.kind === 'team_round_robin' ? TEAM_COLORS[s.side] : undefined}
@@ -134,6 +150,7 @@ function tournamentFooter(event: EventDetail) {
     return standings(event).slice(1, 5).map(({ place, entry }) => (
       <FooterCard key={entry} label={place === 2 ? '2nd place' : place === 3 ? '3rd place' : `${place}th place`}>
         <div><FitName>{nameOf(event, entry)}</FitName></div>
+        <Players event={event} entry={entry} />
       </FooterCard>
     ));
   }
@@ -159,7 +176,7 @@ function tournamentSlides(event: EventDetail): Slide[] {
     ...bracketPages(losers).map((rounds) => ({ label: 'Losers bracket', rounds })),
     // Leaves out the parts nobody has reached yet
   ].filter(({ rounds }) => rounds.some((r) => r.games.some((g) => g.sides.some((s) => s.entry !== null))))
-    .map(({ label, rounds }) => ({ label, body: <TvBracket rounds={rounds} tables={event.tables} /> }));
+    .map(({ label, rounds }) => ({ label, body: <TvBracket event={event} rounds={rounds} /> }));
   if (final && final.sides.every((s) => s.entry !== null)) {
     parts.push({ label: 'Grand final', body: <MatchSlide event={event} game={final} /> });
   }

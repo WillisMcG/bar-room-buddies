@@ -296,6 +296,13 @@ export const setGameTable = (gameId: string, tableId: string) =>
 export const inLine = (games: EventGame[]) =>
   games.filter((g) => g.turn !== null).sort((a, b) => a.turn! - b.turn!);
 
+/** The players on a team with a name of its own. Null when the entry's name already says who they are. */
+export function playersOf(event: Pick<EventDetail, 'entries' | 'kind'>, entry: number | null): string | null {
+  const found = event.kind === 'team_round_robin' ? undefined : event.entries.find((e) => e.entry === entry);
+  const players = found?.players.map((p) => p.name).join(' & ');
+  return players && players !== found!.name ? players : null;
+}
+
 export const versus = (game: EventGame) => game.sides.map((s) => s.name).join(' vs ');
 
 // ── Changing ──

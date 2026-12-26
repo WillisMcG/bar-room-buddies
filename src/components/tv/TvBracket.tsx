@@ -1,14 +1,15 @@
 import { isBye, isReady, type BracketRound } from '@/lib/venues/bracket';
-import type { EventGame, Table } from '@/lib/venues/events';
+import type { EventDetail, EventGame } from '@/lib/venues/events';
 import FitName from './FitName';
+import { Players } from './parts';
 
-function GameBox({ game, tables }: { game: EventGame; tables: Table[] }) {
+function GameBox({ event, game }: { event: EventDetail; game: EventGame }) {
   if (isBye(game)) {
     const entry = game.sides.find((s) => s.entry !== null);
     return <div className="w-full rounded-lg border-2 border-dashed border-gray-700 px-3 py-2 text-lg text-gray-400"><FitName>{entry ? `${entry.name}, no game` : 'No game'}</FitName></div>;
   }
   const started = game.racks.length > 0;
-  const table = tables.find((t) => t.id === game.table_id);
+  const table = event.tables.find((t) => t.id === game.table_id);
   const playing = isReady(game) && (Boolean(table) || started);
   return (
     <div className={`relative w-full rounded-lg border-2 ${playing ? 'border-green-500 bg-green-950' : isReady(game) ? 'border-gray-500 bg-gray-900' : 'border-gray-700 bg-gray-900'}`}>
@@ -20,6 +21,7 @@ function GameBox({ game, tables }: { game: EventGame; tables: Table[] }) {
           s.won ? 'text-green-400' : s.won === false ? 'text-gray-400' : s.name ? '' : 'text-gray-500'
         }`}>
           <FitName>{s.name ?? 'To be decided'}</FitName>
+          <Players event={event} entry={s.entry} className="min-w-0 max-w-[50%] flex-1 text-right text-base opacity-70" />
           {started && <span className="tabular-nums">{s.score}</span>}
         </div>
       ))}
@@ -28,7 +30,7 @@ function GameBox({ game, tables }: { game: EventGame; tables: Table[] }) {
 }
 
 /** A bracket that fills the space it has. Each game is level with the two that lead to it. */
-export default function TvBracket({ rounds, tables }: { rounds: BracketRound[]; tables: Table[] }) {
+export default function TvBracket({ event, rounds }: { event: EventDetail; rounds: BracketRound[] }) {
   return (
     <div className="flex h-full gap-10">
       {rounds.map((round, r) => {
@@ -40,7 +42,7 @@ export default function TvBracket({ rounds, tables }: { rounds: BracketRound[]; 
             <div className="flex min-h-0 flex-1 flex-col">
               {round.games.map((game, i) => (
                 <div key={game.id} className="relative flex min-h-0 flex-1 items-center">
-                  <GameBox game={game} tables={tables} />
+                  <GameBox event={event} game={game} />
                   {r > 0 && <span className="absolute right-full top-1/2 w-5 border-t-2 border-gray-600" />}
                   {next !== undefined && (merges ? (
                     <span className={`absolute left-full w-5 border-r-2 border-gray-600 ${i % 2 === 0 ? 'bottom-0 top-1/2 border-t-2' : 'bottom-1/2 top-0 border-b-2'}`} />

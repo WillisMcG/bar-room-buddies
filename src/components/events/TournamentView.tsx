@@ -12,10 +12,11 @@ import BracketTree from './BracketTree';
 import EndEvent from './EndEvent';
 import EventTables from './EventTables';
 import RenamePair from './RenamePair';
+import TeamPlayers from './TeamPlayers';
 
 const TABS = [['bracket', 'Bracket'], ['games', 'Games'], ['places', 'Places']] as const;
 
-function GameList({ title, games, hrefOf }: { title: string; games: EventGame[]; hrefOf: (game: EventGame) => string }) {
+function GameList({ event, title, games, hrefOf }: { event: EventDetail; title: string; games: EventGame[]; hrefOf: (game: EventGame) => string }) {
   if (games.length === 0) return null;
   return (
     <Section title={title}>
@@ -25,7 +26,10 @@ function GameList({ title, games, hrefOf }: { title: string; games: EventGame[];
             <span className="min-w-0 flex-1">
               {game.sides.map((s) => (
                 <span key={s.side} className="flex justify-between gap-3 text-sm">
-                  <span className={`truncate text-gray-900 dark:text-white ${s.won ? 'font-bold' : ''}`}>{s.name}</span>
+                  <span className="min-w-0">
+                    <span className={`block truncate text-gray-900 dark:text-white ${s.won ? 'font-bold' : ''}`}>{s.name}</span>
+                    <TeamPlayers event={event} entry={s.entry} />
+                  </span>
                   <span className="tabular-nums text-gray-600 dark:text-gray-300">{game.racks.length > 0 ? s.score : ''}</span>
                 </span>
               ))}
@@ -57,7 +61,7 @@ export default function TournamentView({ event, actions }: { event: EventDetail;
       <Card padding="sm" className="mb-4 text-center">
         {event.winner ? (
           <p className="inline-flex items-center gap-2 font-semibold text-gray-900 dark:text-white">
-            <Trophy className="w-5 h-5 text-yellow-500" /> {nameOf(event.winner)} wins the tournament
+            <Trophy className="w-5 h-5 text-yellow-500" /> <span>{nameOf(event.winner)} wins the tournament<TeamPlayers event={event} entry={event.winner} /></span>
           </p>
         ) : event.status !== 'active' ? (
           <p className="text-sm text-gray-600 dark:text-gray-300">
@@ -92,11 +96,11 @@ export default function TournamentView({ event, actions }: { event: EventDetail;
 
       {tab === 'bracket' && (
         <>
-          {losers.length === 0 ? <BracketTree tables={event.tables} rounds={winners} hrefOf={hrefOf} /> : (
+          {losers.length === 0 ? <BracketTree event={event} rounds={winners} hrefOf={hrefOf} /> : (
             <>
-              <Section title="Winners bracket"><BracketTree tables={event.tables} rounds={winners} hrefOf={hrefOf} /></Section>
-              <Section title="Losers bracket"><BracketTree tables={event.tables} rounds={losers} hrefOf={hrefOf} /></Section>
-              {final && <Section title="Grand final"><BracketTree tables={event.tables} rounds={[{ title: 'Winner takes it', games: [final] }]} hrefOf={hrefOf} /></Section>}
+              <Section title="Winners bracket"><BracketTree event={event} rounds={winners} hrefOf={hrefOf} /></Section>
+              <Section title="Losers bracket"><BracketTree event={event} rounds={losers} hrefOf={hrefOf} /></Section>
+              {final && <Section title="Grand final"><BracketTree event={event} rounds={[{ title: 'Winner takes it', games: [final] }]} hrefOf={hrefOf} /></Section>}
             </>
           )}
         </>
@@ -105,21 +109,24 @@ export default function TournamentView({ event, actions }: { event: EventDetail;
         <>
           {event.tables.length > 0 ? (
             <>
-              <GameList title="On the tables" games={real.filter((g) => g.table_id)} hrefOf={hrefOf} />
-              <GameList title="Up next" games={inLine(real)} hrefOf={hrefOf} />
+              <GameList event={event} title="On the tables" games={real.filter((g) => g.table_id)} hrefOf={hrefOf} />
+              <GameList event={event} title="Up next" games={inLine(real)} hrefOf={hrefOf} />
             </>
-          ) : <GameList title="Ready to play" games={real.filter(isReady)} hrefOf={hrefOf} />}
-          <GameList title="Finished" games={[...done].sort((a, b) => b.completed_at!.localeCompare(a.completed_at!))} hrefOf={hrefOf} />
+          ) : <GameList event={event} title="Ready to play" games={real.filter(isReady)} hrefOf={hrefOf} />}
+          <GameList event={event} title="Finished" games={[...done].sort((a, b) => b.completed_at!.localeCompare(a.completed_at!))} hrefOf={hrefOf} />
         </>
       )}
       {tab === 'places' && (
         <Card padding="none" className="divide-y divide-gray-100 dark:divide-gray-700 mb-6">
           {places.length === 0 && <p className="p-4 text-sm text-gray-500">Nobody is out yet.</p>}
           {places.map(({ place, entry }) => (
-            <p key={entry} data-testid="place" className="flex gap-3 px-4 py-3 text-sm">
+            <div key={entry} data-testid="place" className="flex gap-3 px-4 py-3 text-sm">
               <span className="w-6 text-right tabular-nums text-gray-500">{place}</span>
-              <span className="min-w-0 truncate font-medium text-gray-900 dark:text-white">{nameOf(entry)}</span>
-            </p>
+              <span className="min-w-0 font-medium text-gray-900 dark:text-white">
+                <span className="block truncate">{nameOf(entry)}</span>
+                <TeamPlayers event={event} entry={entry} />
+              </span>
+            </div>
           ))}
         </Card>
       )}

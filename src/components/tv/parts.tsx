@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { EventDetail, SideNumber } from '@/lib/venues/events';
+import { playersOf, type EventDetail, type SideNumber } from '@/lib/venues/events';
 import FitName from './FitName';
 
 export const nameOf = (event: EventDetail, entry: number) => event.entries.find((e) => e.entry === entry)?.name ?? '';
@@ -18,15 +18,21 @@ export function Panel({ tone = 'plain', className = '', children, ...rest }: { t
   return <div {...rest} className={`min-h-0 min-w-0 rounded-2xl border-2 ${TONES[tone]} ${className}`}>{children}</div>;
 }
 
-/** A player, or a pair with one name on each line. */
+/** Who is on a team, for under its name. Nothing when the name already says it. */
+export function Players({ event, entry, className = 'text-lg' }: { event: EventDetail; entry: number | null; className?: string }) {
+  const players = playersOf(event, entry);
+  return players && <div className={`font-semibold leading-tight text-gray-300 ${className}`}><FitName>{players}</FitName></div>;
+}
+
+/** A player, a pair with one name on each line, or a team name with its players. */
 export function Names({ event, entry }: { event: EventDetail; entry: number }) {
   const found = event.entries.find((e) => e.entry === entry);
   const players = found?.players.map((p) => p.name) ?? [];
-  // Pairs can have a name of their own
-  const lines = found && players.length === 2 && found.name === players.join(' & ') ? players : [found?.name ?? ''];
+  const lines = players.length === 2 && !playersOf(event, entry) ? players : [found?.name ?? ''];
   return (
     <div className={`w-full font-extrabold leading-tight ${lines.length === 2 ? 'text-5xl' : 'text-6xl'}`}>
       {lines.map((line, i) => <div key={i}><FitName>{line}</FitName></div>)}
+      <Players event={event} entry={entry} className="mt-2 text-3xl" />
     </div>
   );
 }

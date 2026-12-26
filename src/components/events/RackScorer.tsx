@@ -6,6 +6,7 @@ import Card from '@/components/ui/Card';
 import Section from '@/components/ui/Section';
 import type { EventActions } from '@/hooks/useEvent';
 import Saving from './Saving';
+import TeamPlayers from './TeamPlayers';
 import {
   formatLabel, recordRack, undoRack, type EventDetail, type EventGame, type SideNumber,
 } from '@/lib/venues/events';
@@ -34,6 +35,7 @@ export default function RackScorer({ event, game, actions }: { event: EventDetai
             } ${canPlay ? 'active:bg-green-50 dark:active:bg-green-900/30' : ''}`}
           >
             <span className="font-semibold text-gray-900 dark:text-white break-words max-w-full">{s.name}</span>
+            <TeamPlayers event={event} entry={s.entry} className="max-w-full" />
             <span data-testid={`score-${s.side}`} className="text-6xl font-bold tabular-nums text-gray-900 dark:text-white my-2">
               {s.score + (pending === s.side ? 1 : 0)}
             </span>

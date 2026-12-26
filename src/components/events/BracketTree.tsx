@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { isBye, isReady, type BracketRound } from '@/lib/venues/bracket';
-import type { EventGame, Table } from '@/lib/venues/events';
+import { playersOf, type EventDetail, type EventGame } from '@/lib/venues/events';
+import TeamPlayers from './TeamPlayers';
 
-function GameCard({ game, tables, href }: { game: EventGame; tables: Table[]; href?: string }) {
+function GameCard({ event, game, href }: { event: EventDetail; game: EventGame; href?: string }) {
   if (isBye(game)) {
     const entry = game.sides.find((s) => s.entry !== null);
     return (
@@ -13,17 +14,18 @@ function GameCard({ game, tables, href }: { game: EventGame; tables: Table[]; hr
   }
   const ready = isReady(game);
   const started = game.racks.length > 0;
-  const table = tables.find((t) => t.id === game.table_id);
-  const waiting = tables.length > 0 && !table && !started;
+  const table = event.tables.find((t) => t.id === game.table_id);
+  const waiting = event.tables.length > 0 && !table && !started;
   const card = (
     <span className={`block w-full rounded-md border bg-white dark:bg-gray-800 overflow-hidden ${
       ready && !waiting ? 'border-green-600' : 'border-gray-200 dark:border-gray-700'
     }`}>
       {game.sides.map((s) => (
-        <span key={s.side} className={`flex items-center gap-1.5 px-2 h-7 text-xs ${s.side === 2 ? 'border-t border-gray-100 dark:border-gray-700' : ''}`}>
+        <span key={s.side} className={`flex items-center gap-1.5 px-2 min-h-[1.75rem] text-xs ${s.side === 2 ? 'border-t border-gray-100 dark:border-gray-700' : ''}`}>
           <span className="w-4 shrink-0 text-right tabular-nums text-gray-400">{s.entry ?? ''}</span>
           <span className={`min-w-0 flex-1 truncate ${s.won ? 'font-bold text-green-700 dark:text-green-400' : s.name ? 'text-gray-900 dark:text-white' : 'text-gray-400'}`}>
             {s.name ?? 'To be decided'}
+            <TeamPlayers event={event} entry={s.entry} className="truncate pb-0.5 !text-[10px] leading-tight" />
           </span>
           {started && <span className={`tabular-nums ${s.won ? 'font-bold text-green-700 dark:text-green-400' : 'text-gray-500'}`}>{s.score}</span>}
         </span>
@@ -42,8 +44,7 @@ function GameCard({ game, tables, href }: { game: EventGame; tables: Table[]; hr
 
 interface BracketProps {
   rounds: BracketRound[];
-  /** The tables the event uses. */
-  tables: Table[];
+  event: EventDetail;
   /** Without it, games are not links. */
   hrefOf?: (game: EventGame) => string;
 }
@@ -52,7 +53,8 @@ interface BracketProps {
  * Rounds side by side. Every game sits in the middle of an equal share of the
  * height, which lines it up with the two games that lead to it.
  */
-function BracketColumns({ rounds, tables, hrefOf }: BracketProps) {
+function BracketColumns({ event, rounds, hrefOf }: BracketProps) {
+  const hasTeamNames = event.entries.some((e) => playersOf(event, e.entry));
   return (
     <div className="inline-flex gap-8">
       {rounds.map((round, r) => {
@@ -63,8 +65,8 @@ function BracketColumns({ rounds, tables, hrefOf }: BracketProps) {
             <h3 className="text-xs font-medium text-gray-500 text-center mb-2">{round.title}</h3>
             <div className="flex-1 flex flex-col">
               {round.games.map((game, i) => (
-                <div key={game.id} className="relative flex-1 flex items-center min-h-[5.75rem]">
-                  <GameCard game={game} tables={tables} href={hrefOf?.(game)} />
+                <div key={game.id} className={`relative flex-1 flex items-center ${hasTeamNames ? 'min-h-[7rem]' : 'min-h-[5.75rem]'}`}>
+                  <GameCard event={event} game={game} href={hrefOf?.(game)} />
                   {r > 0 && <span className="absolute right-full top-1/2 w-4 bracket-hline" />}
                   {next !== undefined && (merges ? (
                     <span className={`absolute left-full w-4 border-r-2 border-gray-300 dark:border-gray-600 ${

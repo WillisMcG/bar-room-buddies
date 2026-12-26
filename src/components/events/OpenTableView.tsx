@@ -20,6 +20,7 @@ import EventTables from './EventTables';
 import PlayerPicker from './PlayerPicker';
 import RenamePair from './RenamePair';
 import Saving from './Saving';
+import TeamPlayers from './TeamPlayers';
 
 interface AddToTableProps {
   event: EventDetail;
@@ -96,6 +97,7 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
                 }`}
               >
                 <span className="font-semibold text-gray-900 dark:text-white break-words max-w-full">{nameOf(entry)}</span>
+                <TeamPlayers event={event} entry={entry} className="max-w-full" />
                 <span className="text-xs text-gray-500 mt-1">{winsOf(entry)} win{winsOf(entry) === 1 ? '' : 's'} tonight</span>
               </button>
             ))}
@@ -135,7 +137,10 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
             {state.queue.map((entry, i) => (
               <div key={entry} className="flex items-center gap-3 px-4 py-2 min-h-[3rem]">
                 <span className="text-sm tabular-nums text-gray-500 w-5">{i + 1}</span>
-                <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-900 dark:text-white">{nameOf(entry)}</span>
+                <span className="min-w-0 flex-1 text-sm font-medium text-gray-900 dark:text-white">
+                  <span className="block truncate">{nameOf(entry)}</span>
+                  <TeamPlayers event={event} entry={entry} />
+                </span>
                 {canPlay && (
                   <button aria-label={`Remove ${nameOf(entry)}`} disabled={actions.busy} className="p-2 text-gray-400" onClick={() => void actions.run(() => leaveTable(event.id, entry))}>
                     <X className="w-4 h-4" />
@@ -161,7 +166,10 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
         <Card padding="none" className="divide-y divide-gray-100 dark:divide-gray-700" data-testid="scores">
           {scores.map((s) => (
             <div key={s.entry} className="flex items-center justify-between gap-3 px-4 py-3">
-              <span className="min-w-0 truncate text-sm font-medium text-gray-900 dark:text-white">{s.name}</span>
+              <span className="min-w-0 text-sm font-medium text-gray-900 dark:text-white">
+                <span className="block truncate">{s.name}</span>
+                <TeamPlayers event={event} entry={s.entry} />
+              </span>
               <span className="text-sm tabular-nums text-gray-600 dark:text-gray-300 shrink-0">{s.wins}–{s.losses}</span>
             </div>
           ))}
@@ -207,6 +215,7 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
               }`}
             >
               {nameOf(entry)}
+              <TeamPlayers event={event} entry={entry} />
             </button>
           ))}
         </div>
