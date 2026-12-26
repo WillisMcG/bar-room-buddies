@@ -9,16 +9,15 @@ import Modal from '@/components/ui/Modal';
 import Section from '@/components/ui/Section';
 import Select from '@/components/ui/Select';
 import { useLoad } from '@/hooks/useLoad';
-import { KIND_LABELS, SPORT_LABELS, addTable, deleteTable, listEvents, listTables, renameTable, type Sport, type Table, type TableStatus } from '@/lib/venues/events';
+import { KIND_LABELS, SPORT_LABELS, addTable, deleteTable, listEvents, listTables, renameTable, type Table, type TableStatus } from '@/lib/venues/events';
 import { disconnectTv, listTvs, pinTv } from '@/lib/venues/tv';
 
-/** The next unused "Table N" or "Card Table N". */
-const nextName = (tables: TableStatus[], sport: Sport) => {
-  const word = sport === 'cards' ? 'Card Table' : 'Table';
+/** The next unused "Table N". Card tables add themselves. */
+const nextName = (tables: TableStatus[]) => {
   const names = tables.map((t) => t.name.toLowerCase());
-  let n = tables.filter((t) => t.sport === sport).length + 1;
-  while (names.includes(`${word} ${n}`.toLowerCase())) n++;
-  return `${word} ${n}`;
+  let n = tables.filter((t) => t.sport === 'pool').length + 1;
+  while (names.includes(`table ${n}`)) n++;
+  return `Table ${n}`;
 };
 
 /** For owners and managers. */
@@ -27,7 +26,6 @@ export default function TablesAndTvs({ placeId }: { placeId: string }) {
     const [tables, tvs, events] = await Promise.all([listTables(placeId), listTvs(placeId), listEvents(placeId, { active: true, limit: 50 })]);
     return { tables, tvs, events };
   }, [placeId]));
-  const [sport, setSport] = useState<Sport>('pool');
   const [name, setName] = useState<string | null>(null);
   const [editing, setEditing] = useState<Table | null>(null);
   const [editedName, setEditedName] = useState('');
@@ -52,7 +50,7 @@ export default function TablesAndTvs({ placeId }: { placeId: string }) {
       setBusy(false);
     }
   };
-  const newName = name ?? nextName(data.tables, sport);
+  const newName = name ?? nextName(data.tables);
   const views = [
     { value: '', label: 'Everything in turn' },
     { value: 'tables', label: 'Tables only' },
@@ -64,13 +62,7 @@ export default function TablesAndTvs({ placeId }: { placeId: string }) {
     <>
       <Section title={`Tables (${data.tables.length})`}>
         <Card padding="none" className="divide-y divide-gray-100 dark:divide-gray-700">
-          <form className="flex gap-2 p-4" onSubmit={(e) => { e.preventDefault(); void run(() => addTable(placeId, newName.trim(), sport)); }}>
-            <Select
-              aria-label="Kind of table"
-              value={sport}
-              options={[{ value: 'pool', label: 'Pool' }, { value: 'cards', label: 'Cards' }]}
-              onChange={(e) => { setSport(e.target.value as Sport); setName(null); }}
-            />
+          <form className="flex gap-2 p-4" onSubmit={(e) => { e.preventDefault(); void run(() => addTable(placeId, newName.trim(), 'pool')); }}>
             <Input aria-label="Table name" value={newName} onChange={(e) => setName(e.target.value)} maxLength={30} />
             <Button type="submit" disabled={busy || !newName.trim()} className="shrink-0">Add Table</Button>
           </form>

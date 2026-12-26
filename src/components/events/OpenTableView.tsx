@@ -17,9 +17,9 @@ import {
   hasFinalScore, joinLine, joinTable, leaveTable, listPairNames, pairKey, recordTableGame, resumeEvent, rotationLabel, setTable, teamSize, undoTableGame,
   type EventDetail, type FinalScore,
 } from '@/lib/venues/events';
-import { tableRecords } from '@/lib/venues/open-table';
+import { pairsOf, tableRecords } from '@/lib/venues/open-table';
 import EndEvent from './EndEvent';
-import EventTables from './EventTables';
+import EventTables, { CardTableCount } from './EventTables';
 import FinalScoreDialog from './FinalScoreDialog';
 import PlayerPicker from './PlayerPicker';
 import RenamePair from './RenamePair';
@@ -80,13 +80,19 @@ function AddToTable({ event, actions, joining, onDone }: AddToTableProps) {
 export default function OpenTableView({ event, actions }: { event: EventDetail; actions: EventActions }) {
   const [dialog, setDialog] = useState<'add' | 'join' | 'pick' | null>(null);
   const [next, setNext] = useState<number[]>([]);
+  /** Which table to change who plays on. */
+  const [changing, setChanging] = useState(0);
   const { profile } = useAuth();
   const state = event.state!;
   const inLine = event.entries.some((e) =>
     [...state.table, ...state.queue].includes(e.entry) && e.players.some((p) => p.person === profile?.id));
   const active = event.status === 'active';
   const canPlay = active && event.can_score;
-  const pending = actions.unsaved.table as number | undefined;
+  const tables = pairsOf(event);
+  const several = tables.length > 1;
+  /** Who won at a table, until it is saved. */
+  const pendingAt = (table: number) => actions.unsaved[`table-${table}`] as number | undefined;
+  const pending = tables.some((_, i) => pendingAt(i) !== undefined);
   const played = event.games;
   const last = played[played.length - 1];
   const nameOf = (entry: number) => event.entries.find((e) => e.entry === entry)?.name ?? 'Former player';
@@ -98,47 +104,64 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
   const team = teamSize(event.mode) === 3 ? 'Team' : teamSize(event.mode) === 2 ? 'Pair' : 'Player';
   /** Who won, while their score is being typed. */
   const [won, setWon] = useState<number | null>(null);
-  const otherSide = (entry: number) => state.table[state.table[0] === entry ? 1 : 0];
+  const tableOf = (entry: number) => tables.findIndex((t) => t.sides.includes(entry));
+  const otherSide = (entry: number) => tables[tableOf(entry)]?.sides.find((e) => e !== entry) ?? entry;
   const save = (entry: number, score?: FinalScore) => {
     setWon(null);
-    actions.save('table', entry, () => recordTableGame(event.id, played.length + 1, entry, otherSide(entry), score));
+    actions.save(`table-${tableOf(entry)}`, entry, () => recordTableGame(event.id, played.length + 1, entry, otherSide(entry), score));
   };
   const close = () => { setDialog(null); actions.clearError(); };
   const show = (which: 'add' | 'join' | 'pick') => { actions.clearError(); setNext([]); setDialog(which); };
 
   return (
     <>
-      <h1 className="text-xl font-bold text-gray-900 dark:text-white">{twoTeams ? 'Two Teams' : 'Open Table'}</h1>
+      <h1 className="text-xl font-bold text-gray-900 dark:text-white">{twoTeams ? 'Two Teams' : event.sport === 'cards' ? rotationLabel(state.rotation) : 'Open Table'}</h1>
       <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
-        {event.game}{event.sport === 'cards' && ` · ${teamSize(event.mode) * 2} handed`}{!twoTeams && ` · ${rotationLabel(state.rotation)}`}
+        {event.game}{event.sport === 'cards' && ` · ${teamSize(event.mode) * 2} handed`}{twoTeams ? tables[0].name && ` · ${tables[0].name}` : event.sport !== 'cards' && ` · ${rotationLabel(state.rotation)}`}
       </p>
 
       {active ? (
         <>
-          <div className="grid grid-cols-2 gap-3 mb-3">
-            {state.table.map((entry, i) => (
-              <button
-                key={i}
-                data-testid={`side-${i + 1}`}
-                disabled={!canPlay || pending !== undefined}
-                onClick={() => (scored ? setWon(entry) : save(entry))}
-                className={`rounded-xl border-2 p-4 min-h-[8rem] flex flex-col items-center justify-center text-center bg-white dark:bg-gray-800 active:bg-green-50 dark:active:bg-green-900/30 ${
-                  pending === entry ? 'border-green-600' : 'border-gray-200 dark:border-gray-700'
-                }`}
-              >
-                <span className="font-semibold text-gray-900 dark:text-white break-words max-w-full">{nameOf(entry)}</span>
-                <TeamPlayers event={event} entry={entry} className="max-w-full" />
-                {twoTeams && (
-                  <span data-testid={`total-${i + 1}`} className="text-5xl font-bold tabular-nums text-gray-900 dark:text-white mt-2">{pointsOf(entry)}</span>
+          {event.sport === 'cards' && !twoTeams && (
+            <CardTableCount event={event} actions={actions} max={tables.length + Math.floor(state.queue.length / 2)} />
+          )}
+          {tables.map((table, t) => {
+            const saving = pendingAt(t);
+            return (
+              <section key={t} data-testid="table" aria-label={table.name ?? undefined} className="mb-4">
+                {several && (
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <h2 className="text-sm font-semibold text-green-700 dark:text-green-400">{table.name}</h2>
+                    {canPlay && <Button size="sm" variant="ghost" disabled={pending} onClick={() => { setChanging(t); show('pick'); }}>Change Who Plays</Button>}
+                  </div>
                 )}
-                <span className="text-xs text-gray-500 mt-1">{winsOf(entry)} win{winsOf(entry) === 1 ? '' : 's'} tonight</span>
-              </button>
-            ))}
-          </div>
-          <p role="status" className="text-sm text-center mb-4">
-            {pending !== undefined ? <Saving />
-              : canPlay ? <span className="text-gray-500">Tap whoever won</span> : <span className="text-gray-500">On the table now</span>}
-          </p>
+                <div className="grid grid-cols-2 gap-3 mb-2">
+                  {table.sides.map((entry, i) => (
+                    <button
+                      key={i}
+                      data-testid={`side-${2 * t + i + 1}`}
+                      disabled={!canPlay || saving !== undefined}
+                      onClick={() => (scored ? setWon(entry) : save(entry))}
+                      className={`rounded-xl border-2 p-4 min-h-[8rem] flex flex-col items-center justify-center text-center bg-white dark:bg-gray-800 active:bg-green-50 dark:active:bg-green-900/30 ${
+                        saving === entry ? 'border-green-600' : 'border-gray-200 dark:border-gray-700'
+                      }`}
+                    >
+                      <span className="font-semibold text-gray-900 dark:text-white break-words max-w-full">{nameOf(entry)}</span>
+                      <TeamPlayers event={event} entry={entry} className="max-w-full" />
+                      {twoTeams && (
+                        <span data-testid={`total-${i + 1}`} className="text-5xl font-bold tabular-nums text-gray-900 dark:text-white mt-2">{pointsOf(entry)}</span>
+                      )}
+                      <span className="text-xs text-gray-500 mt-1">{winsOf(entry)} win{winsOf(entry) === 1 ? '' : 's'} tonight</span>
+                    </button>
+                  ))}
+                </div>
+                <p role="status" className="text-sm text-center">
+                  {saving !== undefined ? <Saving />
+                    : canPlay ? <span className="text-gray-500">Tap whoever won</span> : <span className="text-gray-500">On the table now</span>}
+                </p>
+              </section>
+            );
+          })}
         </>
       ) : (
         <Card className="text-center mb-4">
@@ -155,11 +178,16 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
       {!dialog && actions.error && <p role="alert" className="text-sm text-red-500 text-center mb-4">{actions.error}</p>}
 
       {canPlay && (
-        <div className={`grid gap-3 mb-6 ${twoTeams ? '' : 'grid-cols-2'}`}>
-          <Button variant="secondary" disabled={!last || actions.busy || pending !== undefined} onClick={() => void actions.run(() => undoTableGame(event.id, last.position!))}>
-            <Undo2 className="w-4 h-4 mr-1" /> Undo Last
-          </Button>
-          {!twoTeams && <Button variant="secondary" disabled={pending !== undefined} onClick={() => show('pick')}>Change Who Plays</Button>}
+        <div className="mb-6">
+          <div className={`grid gap-3 ${twoTeams || several ? '' : 'grid-cols-2'}`}>
+            <Button variant="secondary" disabled={!last || actions.busy || pending} onClick={() => void actions.run(() => undoTableGame(event.id, last.position!))}>
+              <Undo2 className="w-4 h-4 mr-1" /> Undo Last
+            </Button>
+            {!twoTeams && !several && <Button variant="secondary" disabled={pending} onClick={() => { setChanging(0); show('pick'); }}>Change Who Plays</Button>}
+          </div>
+          {several && last && (
+            <p className="mt-1 text-center text-xs text-gray-500">Last: {last.sides.find((side) => side.won)?.name} beat {last.sides.find((side) => !side.won)?.name}</p>
+          )}
         </div>
       )}
 
@@ -186,7 +214,7 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
             <Button
               size="lg"
               className="w-full mt-3"
-              disabled={actions.busy || pending !== undefined}
+              disabled={actions.busy || pending}
               onClick={() => (event.mode === 'singles' ? void actions.run(() => joinLine(event.id)) : show('join'))}
             >
               Join the Line
@@ -226,7 +254,7 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
         </Section>
       )}
 
-      <EventTables event={event} actions={actions} />
+      {event.sport !== 'cards' && <EventTables event={event} actions={actions} />}
       <RenamePair event={event} actions={actions} />
       <EndEvent event={event} actions={actions} />
 
@@ -243,9 +271,9 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
         onClose={() => setWon(null)}
         onSave={(score) => save(won!, score)}
       />
-      <Modal isOpen={dialog === 'pick'} onClose={close} title="Who plays now?">
+      <Modal isOpen={dialog === 'pick'} onClose={close} title={several ? `Who plays now on ${tables[changing]?.name}?` : 'Who plays now?'}>
         <div className="grid grid-cols-2 gap-2 mb-4 max-h-[50vh] overflow-y-auto">
-          {[...state.table, ...state.queue].map((entry) => (
+          {[...(tables[changing]?.sides ?? []), ...state.queue].map((entry) => (
             <button
               key={entry}
               aria-pressed={next.includes(entry)}
@@ -262,7 +290,7 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
         <Button
           className="w-full"
           disabled={actions.busy || next.length !== 2}
-          onClick={async () => { if (await actions.run(() => setTable(event.id, next[0], next[1]))) close(); }}
+          onClick={async () => { if (await actions.run(() => setTable(event.id, next[0], next[1], changing))) close(); }}
         >
           {next.length < 2 ? 'Pick two' : 'Put Them On'}
         </Button>

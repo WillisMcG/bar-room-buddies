@@ -20,44 +20,40 @@ import { useLoad } from '@/hooks/useLoad';
 import { generateTeamName } from '@/lib/team-names';
 import { getVenue, peopleIn } from '@/lib/venues/api';
 import {
-  ROTATIONS, listGameTypes, listPairNames, listTables, pairKey, startEvent, teamSize,
+  ROTATIONS, listGameTypes, listPairNames, listTables, pairKey, startEvent,
   type BracketType, type EventKind, type GameType, type Mode, type Rotation, type Sport,
 } from '@/lib/venues/events';
 import { inGroups, shuffle } from '@/lib/venues/setup';
 
-const KINDS: Record<string, { kind: EventKind; title: string; order: string; sport?: Sport; rotation?: Rotation }> = {
+const KINDS: Record<string, { kind: EventKind; title: string; order: string }> = {
   match: { kind: 'match', title: 'New Match', order: '' },
   'open-table': { kind: 'open_table', title: 'New Open Table', order: 'The first two start, and the rest wait in this order.' },
   tournament: { kind: 'tournament', title: 'New Tournament', order: 'Number 1 is the top seed. Shuffle for a random draw.' },
-  'card-teams': { kind: 'open_table', title: 'Two Teams', order: '', sport: 'cards', rotation: 'two_teams' },
-  'card-table': { kind: 'open_table', title: 'King of the Table', order: 'The first two start, and the rest wait in this order.', sport: 'cards', rotation: 'king_of_table' },
-  'card-tournament': { kind: 'tournament', title: 'New Card Tournament', order: 'Number 1 is the top seed. Shuffle for a random draw.', sport: 'cards' },
 };
 
-// A card game's target is a score, not a number of games
-const formatOf = (type: GameType): FormatValue => ({ format: type.format, target: type.sport === 'cards' ? '3' : String(type.target ?? '') });
+const formatOf = (type: GameType): FormatValue => ({ format: type.format, target: String(type.target ?? '') });
 
 export default function NewGamePage() {
   const { id, kind: path } = useParams<{ id: string; kind: string }>();
   const setup = KINDS[path];
   if (!setup) notFound();
-  const { kind, sport = 'pool' } = setup;
-  const twoTeams = setup.rotation === 'two_teams';
+  const { kind } = setup;
   const router = useRouter();
   const { data, error: loadError, reload } = useLoad(useCallback(async () => {
     const [details, types, pairNames, tables] = await Promise.all([getVenue(id), listGameTypes(id), listPairNames(id), listTables(id)]);
-    return { details, types: types.filter((t) => t.sport === sport), pairNames, tables: tables.filter((t) => t.sport === sport) };
-  }, [id, sport]));
+    const pool = <T extends { sport: Sport }>(items: T[]) => items.filter((item) => item.sport === 'pool');
+    return { details, types: pool(types), pairNames, tables: pool(tables) };
+  }, [id]));
 
   const [eventId] = useState(uuid);
   const [typeId, setTypeId] = useState('');
   const [format, setFormat] = useState<FormatValue | null>(null);
-  const [mode, setMode] = useState<Mode>(sport === 'cards' ? 'doubles' : 'singles');
-  const [rotation, setRotation] = useState<Rotation>(setup.rotation ?? 'king_of_table');
+  const [mode, setMode] = useState<Mode>('singles');
+  const [rotation, setRotation] = useState<Rotation>('king_of_table');
   const [bracket, setBracket] = useState<BracketType>('single');
   const [name, setName] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
-  /** Names for teams that do not have one here yet. */
+  /** Names for pairs that do not have one here yet. */
   const [newNames, setNewNames] = useState<Record<string, string>>({});
   /** Null until someone changes the tables. */
   const [tableIds, setTableIds] = useState<string[] | null>(null);
@@ -83,27 +79,27 @@ export default function NewGamePage() {
   const chosenTables = tableIds ?? defaultTables(data.tables, kind === 'open_table');
   const target = parseTarget(chosenFormat);
   const people = peopleIn(data.details!);
-  const size = teamSize(mode);
+  const size = mode === 'singles' ? 1 : 2;
   const chosen = picked.flatMap((personId) => people.find((p) => p.id === personId) ?? []);
   const entries = inGroups(chosen, size);
   const fewest = kind === 'tournament' && bracket === 'double' ? 3 : 2;
-  const most = kind === 'match' || twoTeams ? 2 : 64;
-  const unit = size === 1 ? 'player' : size === 2 && !twoTeams ? 'pair' : 'team';
+  const most = kind === 'match' ? 2 : 64;
+  const unit = size === 1 ? 'player' : 'pair';
 
-  const problem = chosen.length % size !== 0 ? size === 3 ? 'Every team needs 3 players' : 'Someone needs a partner'
-    : entries.length < fewest ? `Pick ${most === 2 ? '' : 'at least '}${fewest} ${unit}s`
-      : entries.length > most ? `Pick ${most} ${unit}s${most === 2 ? '' : ' at most'}`
+  const problem = chosen.length % size !== 0 ? 'Someone needs a partner'
+    : entries.length < fewest ? `Pick ${kind === 'match' ? '' : 'at least '}${fewest} ${unit}s`
+      : entries.length > most ? `Pick ${most} ${unit}s${kind === 'match' ? '' : ' at most'}`
         : kind !== 'open_table' && target === undefined ? 'Check the format' : '';
 
-  // A team keeps the name it already has at this venue
+  // A pair keeps the name it already has at this venue
   const savedName = (ids: string[]) => data.pairNames.get(pairKey(ids));
 
   const change = (next: string[]) => {
     setPicked(next);
     if (size === 1) return;
     const names = { ...newNames };
-    for (const pair of inGroups(next, size)) {
-      if (pair.length === size && !savedName(pair)) names[pairKey(pair)] ??= generateTeamName(sport);
+    for (const pair of inGroups(next, 2)) {
+      if (pair.length === 2 && !savedName(pair)) names[pairKey(pair)] ??= generateTeamName();
     }
     setNewNames(names);
   };
@@ -115,7 +111,7 @@ export default function NewGamePage() {
       await startEvent({
         id: eventId, placeId: id, kind, gameTypeId: type.id, mode,
         ...(kind === 'open_table' ? {} : { format: chosenFormat.format, target }),
-        teams: entries.map((players) => ({ players, name: size > 1 ? newNames[pairKey(players.map((p) => p.id))] : undefined })),
+        teams: entries.map((players) => ({ players, name: size === 2 ? newNames[pairKey(players.map((p) => p.id))] : undefined })),
         name: kind === 'tournament' ? name.trim() || `${type.name} Tournament` : undefined,
         tableIds: chosenTables,
         option: kind === 'open_table' ? rotation : kind === 'tournament' ? bracket : undefined,
@@ -148,10 +144,7 @@ export default function NewGamePage() {
         />
         <Choice
           label="Players"
-          options={sport === 'cards' ? [
-            { value: 'doubles' as Mode, label: '4 handed', hint: 'Teams of two' },
-            { value: 'triples' as Mode, label: '6 handed', hint: 'Teams of three' },
-          ] : [
+          options={[
             { value: 'singles' as Mode, label: 'Singles' },
             { value: 'doubles' as Mode, label: 'Doubles' },
             ...(kind === 'match' ? [{ value: 'scotch_doubles' as Mode, label: 'Scotch' }] : []),
@@ -159,7 +152,7 @@ export default function NewGamePage() {
           value={mode}
           onChange={(next) => { setMode(next); setPicked([]); }}
         />
-        {twoTeams ? null : kind === 'open_table'
+        {kind === 'open_table'
           ? <Choice label="After each game" options={ROTATIONS} value={rotation} onChange={setRotation} />
           : <FormatFields value={chosenFormat} onChange={setFormat} />}
         {kind === 'tournament' && (
@@ -181,9 +174,9 @@ export default function NewGamePage() {
         <PlayerPicker placeId={id} people={people} picked={picked} onChange={change} reload={reload} />
       </Section>
 
-      {chosen.length > 1 && (size > 1 || kind !== 'match') && (
+      {chosen.length > 1 && (size === 2 || kind !== 'match') && (
         <Section
-          title={size === 1 ? 'Order' : size === 2 && !twoTeams ? 'Pairs' : 'Teams'}
+          title={size === 2 ? 'Pairs' : 'Order'}
           action={(
             <Button variant="secondary" size="sm" onClick={() => change(shuffle(picked))}>
               <Shuffle className="w-4 h-4 mr-1" /> Shuffle
@@ -200,7 +193,7 @@ export default function NewGamePage() {
                   <span className="w-5 text-sm tabular-nums text-gray-500">{i + 1}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-gray-900 dark:text-white">{players.map((p) => p.name).join(' & ')}</p>
-                    {players.length === size && size > 1 && (saved ? <p className="truncate text-xs text-gray-500">{saved}</p> : (
+                    {players.length === 2 && (saved ? <p className="truncate text-xs text-gray-500">{saved}</p> : (
                       <Input
                         aria-label={`Team name for ${players.map((p) => p.name).join(' and ')}`}
                         className="mt-1"

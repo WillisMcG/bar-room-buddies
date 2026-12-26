@@ -1,6 +1,6 @@
 import { Crown, Flame } from 'lucide-react';
 import { ROTATIONS, playersOf, type EventDetail } from '@/lib/venues/events';
-import { kingOf, longestRun, tableRecords } from '@/lib/venues/open-table';
+import { kingOf, longestRun, pairsOf, tableRecords } from '@/lib/venues/open-table';
 import FitName from './FitName';
 import { FooterCard, Names, Panel, Players, Versus, nameOf } from './parts';
 
@@ -57,6 +57,41 @@ export function OpenTableSlide({ event }: { event: EventDetail }) {
   return (
     <div className="grid h-full grid-cols-[1fr_21rem] gap-6">
       <Versus>{side(sides[0])}{side(sides[1])}</Versus>
+      <Line event={event} />
+    </div>
+  );
+}
+
+/** Several tables that share one line. */
+export function ManyTablesSlide({ event }: { event: EventDetail }) {
+  const tables = pairsOf(event);
+  const wide = tables.length > 2;
+  // Never more than two rows
+  const columns = wide ? Math.ceil(tables.length / 2) : 1;
+  return (
+    <div className="grid h-full grid-cols-[minmax(0,1fr)_21rem] gap-6">
+      <div className="grid min-h-0 min-w-0 gap-4" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: 'repeat(2, minmax(0, 1fr))' }}>
+        {tables.map((table, i) => {
+          const king = kingOf(event, i);
+          return (
+            <Panel key={i} data-testid="tv-many" tone={king ? 'gold' : 'plain'} className="flex flex-col overflow-hidden px-5 py-2">
+              <p className="text-xl font-black leading-tight text-green-400">{table.name}</p>
+              <div className={`my-auto grid min-h-0 ${wide ? '' : 'grid-cols-2 gap-6'}`}>
+                {table.sides.map((entry) => (
+                  <div key={entry} className="flex min-w-0 items-center gap-3">
+                    {entry === king?.entry && <Crown className={`shrink-0 text-yellow-400 ${wide ? 'h-7 w-7' : 'h-12 w-12'}`} fill="currentColor" />}
+                    <div className={`min-w-0 flex-1 font-extrabold leading-tight ${wide ? 'text-2xl' : 'text-4xl'}`}>
+                      <div><FitName>{nameOf(event, entry)}</FitName></div>
+                      <Players event={event} entry={entry} className={wide ? 'text-base' : 'text-xl'} />
+                      {!wide && entry === king?.entry && king.streak > 1 && <p className="text-xl font-semibold text-yellow-400">{king.streak} in a row</p>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          );
+        })}
+      </div>
       <Line event={event} />
     </div>
   );

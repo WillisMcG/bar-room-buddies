@@ -96,5 +96,91 @@ SELECT pg_temp.expect('the list says so', 'player', format('select place_tables(
 SELECT pg_temp.expect('no made-up sports', 'owner', format('insert into place_equipment (place_id, name, sport) values (%s, ''X'', ''chess'')', pg_temp.v('house')), 'ERROR%');
 SELECT pg_temp.expect('signed out cannot score', 'anon', pg_temp.won('t', 2, 1, 2, '10, 1'), 'ERROR permission denied%');
 SELECT pg_temp.expect('helpers are private', 'player', format('select team_people(%s, 1)', pg_temp.v('t')), 'ERROR permission denied%');
+
+-- Asking how many tables
+INSERT INTO v SELECT 'bar2', pg_temp.run('owner', $q$select create_place('Card Bar')$q$);
+INSERT INTO place_guests (id, place_id, name) SELECT pg_temp.id('n' || n), (SELECT val::uuid FROM v WHERE k = 'bar2'), 'N' || n FROM generate_series(1, 40) n;
+CREATE FUNCTION pg_temp.cards(style text, tables int, teams int, size int DEFAULT 2) RETURNS text LANGUAGE sql AS $$
+  SELECT format('select start_cards(gen_random_uuid(), %s, ''5f0b7c1e-3a64-4d0b-9c55-7e1f2f6f7a10'', %L, %L, %L, %s)', pg_temp.v('bar2'), style,
+    (SELECT jsonb_agg(pg_temp.g('n' || n, (n - 1) / size + 1)) FROM generate_series(1, teams * size) n), CASE size WHEN 3 THEN 'triples' ELSE 'doubles' END, tables) $$;
+CREATE FUNCTION pg_temp.names(key text) RETURNS text LANGUAGE sql AS $$ SELECT format('select string_agg(t ->> ''name'', '','') from jsonb_array_elements(event_detail(%s) -> ''tables'') t', pg_temp.v(key)) $$;
+CREATE FUNCTION pg_temp.setn(key text, n int) RETURNS text LANGUAGE sql AS $$ SELECT format('select set_card_tables(%s, %s)::text', pg_temp.v(key), n) $$;
+SELECT pg_temp.expect('outsider cannot start cards', 'rival', pg_temp.cards('two_teams', 1, 2), 'ERROR You cannot%');
+SELECT pg_temp.expect('two tables need four teams', 'owner', pg_temp.cards('two_teams', 2, 3), 'ERROR Each table%');
+SELECT pg_temp.expect('king too', 'owner', pg_temp.cards('king_of_table', 2, 3), 'ERROR Each table%');
+SELECT pg_temp.expect('no 9 tables', 'owner', pg_temp.cards('king_of_table', 9, 18), 'ERROR Pick 1 to 8%');
+SELECT pg_temp.expect('a failed start leaves no tables', 'owner', format('select count(*) from place_equipment where place_id = %s', pg_temp.v('bar2')), '0');
+INSERT INTO v SELECT 'q1', pg_temp.run('owner', pg_temp.cards('two_teams', 1, 2));
+SELECT pg_temp.expect('a table is made when needed', 'owner', pg_temp.names('q1'), 'Card Table 1');
+INSERT INTO v SELECT 'q2', pg_temp.run('owner', pg_temp.cards('two_teams', 2, 4, 3));
+SELECT pg_temp.expect('two tables are two games', 'owner', format('select count(*) from events where place_id = %s', pg_temp.v('bar2')), '3');
+SELECT pg_temp.expect('on tables of their own', 'owner', format('select string_agg(q.name, '','' order by q.name) from event_equipment ee join place_equipment q on q.id = ee.equipment_id where q.place_id = %s', pg_temp.v('bar2')), 'Card Table 1,Card Table 2,Card Table 3');
+SELECT pg_temp.expect('two teams stay on one table', 'owner', pg_temp.setn('q2', 2), 'ERROR Start another%');
+SELECT pg_temp.expect('score', 'owner', pg_temp.won('q1', 1, 1, 2, '10, 6'), '');
+SELECT pg_temp.expect('the list shows the total', 'owner', format('select string_agg(s ->> ''score'', ''-'') from jsonb_array_elements(place_events(%s)) e, jsonb_array_elements(e -> ''sides'') s where e ->> ''id'' = %s', pg_temp.v('bar2'), pg_temp.v('q1')), '10-6');
+SELECT pg_temp.run('owner', format('select end_event(id, true) from events where place_id = %s', pg_temp.v('bar2'))) \g /dev/null
+
+INSERT INTO v SELECT 'kk', pg_temp.run('owner', pg_temp.cards('king_of_table', 2, 6));
+SELECT pg_temp.expect('one line, two tables', 'owner', pg_temp.line('kk'), '[1, 2, 3, 4][5, 6]');
+SELECT pg_temp.expect('free tables are used again', 'owner', pg_temp.names('kk'), 'Card Table 1,Card Table 2');
+SELECT pg_temp.expect('sides of different tables cannot meet', 'owner', pg_temp.won('kk', 1, 1, 3, '10, 6'), 'ERROR The table%');
+SELECT pg_temp.expect('table 2 finishes', 'owner', pg_temp.won('kk', 1, 4, 3, '10, 6'), '');
+SELECT pg_temp.expect('next team goes there', 'owner', pg_temp.line('kk'), '[1, 2, 5, 4][6, 3]');
+SELECT pg_temp.expect('table 1 finishes, not having seen that', 'owner', pg_temp.won('kk', 1, 1, 2, '10, 8'), '');
+SELECT pg_temp.expect('both count', 'owner', pg_temp.line('kk'), '[1, 6, 5, 4][3, 2]');
+SELECT pg_temp.expect('sent again', 'owner', pg_temp.won('kk', 1, 1, 2, '10, 8'), '');
+SELECT pg_temp.expect('counts once', 'owner', pg_temp.line('kk'), '[1, 6, 5, 4][3, 2]');
+SELECT pg_temp.expect('two games', 'owner', format('select jsonb_array_length(event_detail(%s) -> ''games'')', pg_temp.v('kk')), '2');
+SELECT pg_temp.expect('undo', 'owner', format('select undo_table_game(%s, 2)::text', pg_temp.v('kk')), '');
+SELECT pg_temp.expect('only table 1 goes back', 'owner', pg_temp.line('kk'), '[1, 2, 5, 4][6, 3]');
+SELECT pg_temp.expect('change who plays on table 2', 'owner', format('select set_table(%s, 6, 4, 2)::text', pg_temp.v('kk')), '');
+SELECT pg_temp.expect('the other steps off', 'owner', pg_temp.line('kk'), '[1, 2, 6, 4][5, 3]');
+SELECT pg_temp.expect('not from another table', 'owner', format('select set_table(%s, 1, 4, 2)::text', pg_temp.v('kk')), 'ERROR They are playing%');
+SELECT pg_temp.expect('add a table', 'owner', pg_temp.setn('kk', 3), '');
+SELECT pg_temp.expect('next two play', 'owner', pg_temp.line('kk'), '[1, 2, 6, 4, 5, 3][]');
+SELECT pg_temp.expect('not enough for a fourth', 'owner', pg_temp.setn('kk', 4), 'ERROR Each table%');
+SELECT pg_temp.expect('with no line the same two play again', 'owner', pg_temp.won('kk', 2, 5, 3, '10, 1'), '');
+SELECT pg_temp.expect('same places', 'owner', pg_temp.line('kk'), '[1, 2, 6, 4, 5, 3][]');
+SELECT pg_temp.expect('back to one', 'owner', pg_temp.setn('kk', 1), '');
+SELECT pg_temp.expect('others are first in line', 'owner', pg_temp.line('kk'), '[1, 2][6, 4, 5, 3]');
+SELECT pg_temp.expect('and their tables are free', 'owner', pg_temp.names('kk'), 'Card Table 1');
+SELECT pg_temp.expect('a stranger cannot change tables', 'stranger', pg_temp.setn('kk', 2), 'ERROR Only the person%');
+SELECT pg_temp.expect('undo after fewer tables', 'owner', format('select undo_table_game(%s, 2)::text', pg_temp.v('kk')), '');
+SELECT pg_temp.expect('table 1 is not touched', 'owner', pg_temp.line('kk'), '[1, 2][6, 4, 5, 3]');
+
+INSERT INTO v SELECT 'tt', pg_temp.run('owner', pg_temp.cards('tournament', 2, 5));
+SELECT pg_temp.expect('a tournament gets its own tables', 'owner', pg_temp.names('tt'), 'Card Table 2,Card Table 3');
+SELECT pg_temp.expect('more', 'owner', pg_temp.setn('tt', 3), '');
+SELECT pg_temp.expect('fewer', 'owner', pg_temp.setn('tt', 1), '');
+SELECT pg_temp.expect('one left, with a game on it', 'owner', format('select count(*) from games where event_id = %s and status = ''scheduled'' and equipment_id is not null', pg_temp.v('tt')), '1');
+INSERT INTO v SELECT 'pool', pg_temp.run('owner', format('select start_event(gen_random_uuid(), %s, ''tournament'', ''22acd847-51b5-43f4-98c0-ebff66f23a51'', %L, p_option => ''single'')', pg_temp.v('bar2'), jsonb_build_array(pg_temp.g('n1', 1), pg_temp.g('n2', 2))));
+SELECT pg_temp.expect('pool picks its tables', 'owner', pg_temp.setn('pool', 1), 'ERROR Pick the tables%');
+
+-- Several tables, many games in any order: nobody is ever lost or in two places
+DO $$
+DECLARE e uuid; s jsonb; r text; slot int; w int; l int; n int; BEGIN
+  FOREACH r IN ARRAY ARRAY['king_of_table', 'winners_out', 'round_robin', 'straight_rotation'] LOOP
+    e := pg_temp.run('owner', pg_temp.cards('king_of_table', 3, 9))::uuid;
+    UPDATE events SET state = state || jsonb_build_object('rotation', r) WHERE id = e;
+    n := 0;
+    FOR i IN 1 .. 60 LOOP
+      SELECT state INTO s FROM events WHERE id = e;
+      slot := floor(random() * jsonb_array_length(s -> 'table') / 2);
+      w := s -> 'table' ->> (2 * slot + i % 2); l := s -> 'table' ->> (2 * slot + 1 - i % 2);
+      IF i % 7 = 0 AND n > 0 THEN PERFORM pg_temp.run('owner', format('select undo_table_game(%L, %s)', e, n)); n := n - 1;
+      ELSIF i % 11 = 0 THEN PERFORM pg_temp.run('owner', format('select set_card_tables(%L, %s)', e, 1 + i % 4));
+      ELSE PERFORM pg_temp.run('owner', format('select record_table_game(%L, %s, %s, %s, 10, %s)', e, n + 1, w, l, i % 10)); n := n + 1;
+      END IF;
+      SELECT state INTO s FROM events WHERE id = e;
+      IF (SELECT array_agg(x::int ORDER BY x::int) FROM jsonb_array_elements_text((s -> 'table') || (s -> 'queue')) x) IS DISTINCT FROM ARRAY[1, 2, 3, 4, 5, 6, 7, 8, 9]
+        OR jsonb_array_length(s -> 'table') <> 2 * jsonb_array_length(s -> 'places')
+        OR n <> (SELECT count(*) FROM games WHERE event_id = e AND status = 'completed') THEN
+        RAISE EXCEPTION 'FAILED: % at step %: % after % games', r, i, s, n;
+      END IF;
+    END LOOP;
+    PERFORM pg_temp.run('owner', format('select end_event(%L, true)', e));
+  END LOOP;
+END $$;
+SELECT pg_temp.expect('internal steps are closed: ' || f, 'owner', 'select ' || f, 'ERROR permission denied%') FROM unnest(ARRAY['card_tables(null, 1)', 'table_slot(null, 1)']) f;
 ROLLBACK;
 \echo ALL PASSED

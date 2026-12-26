@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/client';
 import { unwrap, type VenueBranding } from './api';
-import type { EventDetail, Table } from './events';
+import type { EventDetail, Sport, Table } from './events';
 
 export interface TvScreen {
   venue: Omit<VenueBranding, 'id'>;
@@ -8,7 +8,7 @@ export interface TvScreen {
   code: string | null;
   /** Null: take turns. 'tables' or an event's id: stay on that. */
   pinned: string | null;
-  tables: Table[];
+  tables: (Table & { sport: Sport })[];
   events: EventDetail[];
 }
 

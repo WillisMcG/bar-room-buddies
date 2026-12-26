@@ -39,6 +39,10 @@ export const ROTATIONS: { value: Rotation; label: string; hint: string }[] = [
 export const rotationLabel = (rotation?: Rotation) =>
   rotation === 'two_teams' ? 'Two Teams' : ROTATIONS.find((r) => r.value === rotation)?.label;
 
+export const EUCHRE = '5f0b7c1e-3a64-4d0b-9c55-7e1f2f6f7a10';
+export const PEPPER = 'b3d1c2a8-94e7-4f6d-8a1b-60c9d4be5a22';
+export const MOST_CARD_TABLES = 8;
+
 export const EIGHT_BALL = '22acd847-51b5-43f4-98c0-ebff66f23a51';
 
 // Team round robin
@@ -125,7 +129,14 @@ export interface EventDetail {
   target: number | null;
   bracket: BracketType | null;
   /** Open table only. */
-  state: { rotation: Rotation; table: [number, number]; queue: number[] } | null;
+  state: {
+    rotation: Rotation;
+    /** The two sides of each table in turn. Use pairsOf. */
+    table: number[];
+    queue: number[];
+    /** Card games: the id of each table, in the same order. */
+    places?: string[];
+  } | null;
   status: 'active' | 'completed' | 'cancelled';
   ended_early: boolean;
   created_at: string;
@@ -158,6 +169,7 @@ export interface EventSummary {
   target: number | null;
   players: number;
   winner: string | null;
+  /** Matches, and two teams with what they have scored so far. */
   sides: { name: string; score: number; won: boolean | null }[] | null;
 }
 
@@ -266,6 +278,22 @@ export const startEvent = (event: NewEvent) =>
     p_tables: event.tableIds ?? [],
   });
 
+export type CardStyle = 'two_teams' | 'king_of_table' | 'tournament';
+
+/** Starts a card game, on tables that are free or newly added. For two teams every table is an event of its own. */
+export const startCards = (event: Pick<NewEvent, 'id' | 'placeId' | 'gameTypeId' | 'teams' | 'mode' | 'name'> & { style: CardStyle; tables: number; bracket: BracketType }) =>
+  rpc<string>('start_cards', {
+    p_id: event.id,
+    p_place_id: event.placeId,
+    p_game_type_id: event.gameTypeId,
+    p_style: event.style,
+    p_players: event.teams.flatMap((team, i) => team.players.map((p) => playerRow(p, i + 1, team.name))),
+    p_mode: event.mode,
+    p_count: event.tables,
+    p_name: event.name ?? null,
+    p_bracket: event.bracket,
+  });
+
 export const saveGameType = (
   placeId: string,
   id: string | null,
@@ -315,6 +343,9 @@ export const deleteTable = (id: string) =>
 export const setEventTables = (eventId: string, tableIds: string[]) =>
   rpc<void>('set_event_tables', { p_event_id: eventId, p_tables: tableIds });
 
+export const setCardTables = (eventId: string, count: number) =>
+  rpc<void>('set_card_tables', { p_event_id: eventId, p_count: count });
+
 export const setGameTable = (gameId: string, tableId: string) =>
   rpc<void>('set_game_table', { p_game_id: gameId, p_equipment_id: tableId });
 
@@ -342,8 +373,9 @@ export const undoTableGame = (eventId: string, number: number) =>
 export const correctResult = (gameId: string, winner: SideNumber, loserPoints: number) =>
   rpc<void>('correct_game_result', { p_game_id: gameId, p_winner: winner, p_loser_points: loserPoints });
 
-export const setTable = (eventId: string, one: number, two: number) =>
-  rpc<void>('set_table', { p_event_id: eventId, p_one: one, p_two: two });
+/** Chooses who plays now. table counts from 0. */
+export const setTable = (eventId: string, one: number, two: number, table = 0) =>
+  rpc<void>('set_table', { p_event_id: eventId, p_one: one, p_two: two, p_table: table + 1 });
 
 export const joinTable = (eventId: string, players: Person[], teamName?: string) =>
   rpc<void>('join_table', { p_event_id: eventId, p_players: players.map((p) => playerRow(p, 0, teamName)) });

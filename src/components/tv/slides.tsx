@@ -5,11 +5,11 @@ import { bothSides, bracketPages, bracketRounds, isBye, isReady, standings } fro
 import {
   KIND_LABELS, formatLabel, inLine, rotationLabel, type EventDetail, type EventGame, type Table,
 } from '@/lib/venues/events';
-import { kingOf, tableRecords } from '@/lib/venues/open-table';
+import { kingOf, pairsOf, tableRecords } from '@/lib/venues/open-table';
 import type { TvScreen } from '@/lib/venues/tv';
 import FitName from './FitName';
 import { MatchSlide, matchFooter } from './MatchSlide';
-import { OpenTableSlide, openTableFooter } from './OpenTableSlide';
+import { ManyTablesSlide, OpenTableSlide, openTableFooter } from './OpenTableSlide';
 import { RoundRobinSlide, TopScorers } from './RoundRobinSlide';
 import TvBracket, { SideLabel, TvBothSides } from './TvBracket';
 import { TwoTeamsSlide, twoTeamsFooter } from './TwoTeamsSlide';
@@ -56,11 +56,14 @@ function Side({ event, entry, name, score, color, crown }: SideProps) {
   );
 }
 
-function TableCard({ label, event, game, large }: { label: string; event?: EventDetail; game?: EventGame; large: boolean }) {
+function TableCard({ label, tableId, event, game, large }: { label: string; tableId?: string; event?: EventDetail; game?: EventGame; large: boolean }) {
   const state = event?.kind === 'open_table' ? event.state : null;
   const twoTeams = state?.rotation === 'two_teams';
   const totals = twoTeams ? tableRecords(event!) : [];
-  const king = state && kingOf(event!)?.entry;
+  // Which of the event's tables this is
+  const tables = state ? pairsOf(event!) : [];
+  const at = Math.max(tables.findIndex((t) => t.id === tableId), 0);
+  const king = state && kingOf(event!, at)?.entry;
   return (
     <Panel data-testid="tv-table" tone={game || state ? 'green' : 'plain'} className="flex flex-col overflow-hidden p-4">
       <p className="flex items-baseline justify-between gap-3">
@@ -78,7 +81,7 @@ function TableCard({ label, event, game, large }: { label: string; event?: Event
             color={event!.kind === 'team_round_robin' ? TEAM_COLORS[s.side] : undefined}
           />
         ))}
-        {state && state.table.map((entry) => <Side key={entry} event={event!} entry={entry} name={nameOf(event!, entry)} crown={entry === king} score={totals.find((t) => t.entry === entry)?.points} />)}
+        {state && tables[at].sides.map((entry) => <Side key={entry} event={event!} entry={entry} name={nameOf(event!, entry)} crown={entry === king} score={totals.find((t) => t.entry === entry)?.points} />)}
         {!game && !state && <p className="text-center text-gray-500">Free</p>}
       </div>
       {state && !twoTeams && (
@@ -92,8 +95,13 @@ function TableCard({ label, event, game, large }: { label: string; event?: Event
 
 const columnsFor = (count: number) => (count <= 3 ? count : count === 4 ? 2 : count <= 6 ? 3 : 4);
 
+/** Card tables come and go with their games, so a free one is not shown. */
+const shownTables = (data: TvScreen) => data.tables.filter((table) => table.sport !== 'cards'
+  || data.events.some((e) => e.status === 'active' && e.tables.some((t) => t.id === table.id)));
+
 function TablesSlide({ data }: { data: TvScreen }) {
   const live = data.events.filter((e) => e.status === 'active');
+  const tables = shownTables(data);
   const onTable = (table: Table) => {
     for (const event of live) {
       const game = event.games.find((g) => g.table_id === table.id);
@@ -103,11 +111,11 @@ function TablesSlide({ data }: { data: TvScreen }) {
   };
   // Matches and open tables that were started without picking a table
   const loose = live.filter((e) => e.tables.length === 0 && (e.kind === 'open_table' || e.kind === 'match'));
-  const count = data.tables.length + loose.length;
+  const count = tables.length + loose.length;
   if (count === 0) return <p className="flex h-full items-center justify-center text-5xl font-bold text-gray-300">No games on right now</p>;
   return (
     <div className="grid h-full auto-rows-fr gap-4" style={{ gridTemplateColumns: `repeat(${columnsFor(count)}, minmax(0, 1fr))` }}>
-      {data.tables.map((table) => <TableCard key={table.id} large={count <= 3} label={table.name} {...onTable(table)} />)}
+      {tables.map((table) => <TableCard key={table.id} tableId={table.id} large={count <= 3} label={table.name} {...onTable(table)} />)}
       {loose.map((event) => <TableCard key={event.id} large={count <= 3} label={event.state?.rotation === 'two_teams' ? event.game : KIND_LABELS[event.kind]} event={event} game={event.games.find((g) => g.status === 'scheduled')} />)}
     </div>
   );
@@ -146,7 +154,7 @@ function tablesFooter(data: TvScreen) {
     .flatMap((event) => inLine(event.games).map((game) => ({ event, game })))
     .sort((a, b) => a.game.turn! - b.game.turn!);
   return next.length > 0 ? <NextGames games={next.slice(0, 4)} />
-    : data.tables.length > 0 ? <p className="self-center text-2xl text-gray-300">Nobody waiting for a table</p> : null;
+    : shownTables(data).length > 0 ? <p className="self-center text-2xl text-gray-300">Nobody waiting for a table</p> : null;
 }
 
 /** What is on each table, then who is next. */
@@ -225,13 +233,13 @@ function roundRobinFooter(event: EventDetail) {
 
 function eventSlides(event: EventDetail): Slide[] {
   if (event.kind === 'tournament') return tournamentSlides(event);
-  const where = event.tables.map((t) => t.name).join(', ');
+  const where = event.tables.length > 2 ? `${event.tables.length} tables` : event.tables.map((t) => t.name).join(', ');
   const slide = { key: event.id, topic: event.id, title: titleOf(event), subtitle: [event.game, where].filter(Boolean).join(' · ') };
   if (event.kind === 'team_round_robin') {
     return [{ ...slide, subtitle: event.game, body: <RoundRobinSlide event={event} />, footer: roundRobinFooter(event) }];
   }
   if (event.state?.rotation === 'two_teams') return [{ ...slide, body: <TwoTeamsSlide event={event} />, footer: twoTeamsFooter(event) }];
-  if (event.kind === 'open_table') return [{ ...slide, body: <OpenTableSlide event={event} />, footer: openTableFooter(event) }];
+  if (event.kind === 'open_table') return [{ ...slide, body: event.state!.table.length > 2 ? <ManyTablesSlide event={event} /> : <OpenTableSlide event={event} />, footer: openTableFooter(event) }];
   const game = event.games[0];
   return game ? [{ ...slide, body: <MatchSlide event={event} game={game} />, footer: matchFooter(event, game) }] : [];
 }
@@ -240,7 +248,7 @@ function eventSlides(event: EventDetail): Slide[] {
 export function slidesFor(data: TvScreen): Slide[] {
   const slides = data.events.flatMap(eventSlides);
   // With one table, the event on it already says it all
-  if (data.tables.length > 1 || slides.length === 0 || data.pinned === 'tables') {
+  if (shownTables(data).length > 1 || slides.length === 0 || data.pinned === 'tables') {
     slides.unshift({ key: 'tables', topic: 'tables', title: 'Tables', subtitle: '', body: <TablesSlide data={data} />, footer: tablesFooter(data) });
   }
   const pinned = slides.filter((s) => s.topic === data.pinned);

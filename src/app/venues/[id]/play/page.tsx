@@ -1,5 +1,6 @@
 'use client';
 
+import { useCallback } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ChevronRight, Repeat, Spade, Swords, Trophy, Users } from 'lucide-react';
@@ -7,6 +8,8 @@ import PageWrapper from '@/components/layout/PageWrapper';
 import BackLink from '@/components/ui/BackLink';
 import Card from '@/components/ui/Card';
 import Section from '@/components/ui/Section';
+import { useLoad } from '@/hooks/useLoad';
+import { EUCHRE, PEPPER, listGameTypes } from '@/lib/venues/events';
 
 const POOL = [
   { path: 'match', label: 'Match', hint: 'Two players or two pairs', icon: Swords },
@@ -15,19 +18,19 @@ const POOL = [
   { path: 'round-robin', label: 'Team Round Robin', hint: '8-Ball for points, two random teams', icon: Users },
 ];
 
-const CARDS = [
-  { path: 'card-teams', label: 'Two Teams', hint: 'The same teams all night, with a running total', icon: Spade },
-  { path: 'card-table', label: 'King of the Table', hint: 'Winners stay, the next team in line plays', icon: Repeat },
-  { path: 'card-tournament', label: 'Tournament', hint: 'Single or double elimination. Owners and managers only', icon: Trophy },
-];
+const card = (id: string, label: string, hint = 'Two teams, king of the table or a tournament') => ({ path: `cards/${id}`, label, hint, icon: Spade });
+const CARDS = [card(EUCHRE, 'Euchre'), card(PEPPER, 'Pepper')];
 
 export default function PlayPage() {
   const { id } = useParams<{ id: string }>();
+  // Card games this venue added itself
+  const { data: types } = useLoad(useCallback(() => listGameTypes(id), [id]));
+  const own = (types ?? []).filter((t) => t.sport === 'cards' && t.place_id).map((t) => card(t.id, t.name));
   return (
     <PageWrapper>
       <BackLink href={`/venues/${id}`}>Venue</BackLink>
       <h1 className="text-xl font-bold text-gray-900 dark:text-white mb-4">New Game</h1>
-      {[{ title: 'Pool', options: POOL }, { title: 'Euchre, Pepper and Cards', options: CARDS }].map(({ title, options }) => (
+      {[{ title: 'Pool', options: POOL }, { title: 'Cards', options: [...CARDS, ...own] }].map(({ title, options }) => (
         <Section key={title} title={title}>
           <Card padding="none" className="divide-y divide-gray-100 dark:divide-gray-700">
             {options.map((option) => (

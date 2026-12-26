@@ -7,10 +7,11 @@ import Card from '@/components/ui/Card';
 import LoadState from '@/components/ui/LoadState';
 import Modal from '@/components/ui/Modal';
 import Section from '@/components/ui/Section';
+import Stepper from '@/components/ui/Stepper';
 import type { EventActions } from '@/hooks/useEvent';
 import { useLoad } from '@/hooks/useLoad';
 import {
-  inLine, listTables, setEventTables, setGameTable, versus, type EventDetail, type EventGame, type Table,
+  MOST_CARD_TABLES, inLine, listTables, setCardTables, setEventTables, setGameTable, versus, type EventDetail, type EventGame, type Table,
 } from '@/lib/venues/events';
 import TablePicker from './TablePicker';
 
@@ -32,6 +33,23 @@ function ChangeTables({ event, actions, onDone }: { event: EventDetail; actions:
   );
 }
 
+/** Card games only ask how many tables. */
+export function CardTableCount({ event, actions, max = MOST_CARD_TABLES }: { event: EventDetail; actions: EventActions; max?: number }) {
+  if (event.status !== 'active' || !event.can_manage) return null;
+  return (
+    <Card padding="sm" className="mb-4">
+      <Stepper
+        label="Tables"
+        value={event.state ? event.state.table.length / 2 : event.tables.length}
+        min={1}
+        max={Math.min(max, MOST_CARD_TABLES)}
+        disabled={actions.busy}
+        onChange={(count) => void actions.run(() => setCardTables(event.id, count))}
+      />
+    </Card>
+  );
+}
+
 /** Which table each game is on. Whoever runs the event can change it. */
 export default function EventTables({ event, actions, hrefOf }: {
   event: EventDetail;
@@ -43,6 +61,7 @@ export default function EventTables({ event, actions, hrefOf }: {
   if (event.status !== 'active' || !event.has_tables || (event.tables.length === 0 && !event.can_manage)) return null;
 
   const isMatch = event.kind === 'match';
+  const counted = event.sport === 'cards' && !isMatch;
   const canMove = event.can_manage && !isMatch && event.kind !== 'open_table';
   const open = (next: typeof dialog) => { actions.clearError(); setDialog(next); };
   const close = () => open(null);
@@ -56,8 +75,9 @@ export default function EventTables({ event, actions, hrefOf }: {
   return (
     <Section
       title={canMove ? 'Tables' : 'Table'}
-      action={event.can_manage && <Button size="sm" variant="secondary" onClick={() => open('tables')}>Change</Button>}
+      action={event.can_manage && !counted && <Button size="sm" variant="secondary" onClick={() => open('tables')}>Change</Button>}
     >
+      {counted && <CardTableCount event={event} actions={actions} />}
       <Card padding="none" className="divide-y divide-gray-100 dark:divide-gray-700" data-testid="event-tables">
         {event.tables.length === 0 && <p className="p-3 text-sm text-gray-500">No table picked.</p>}
         {isMatch && event.tables.length > 0 && playing.length === 0 ? (

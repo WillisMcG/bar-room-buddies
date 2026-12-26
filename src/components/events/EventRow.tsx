@@ -8,7 +8,8 @@ export default function EventRow({ placeId, event }: { placeId: string; event: E
   const title = event.sides ? event.sides.map((s) => s.name).join(' v ') : event.name ?? (event.rotation === 'two_teams' ? rotationLabel(event.rotation) : KIND_LABELS[event.kind]);
   const details = [
     event.game,
-    event.kind === 'match' ? formatLabel(event.format, event.target) : `${event.players} players`,
+    event.kind === 'match' ? formatLabel(event.format, event.target)
+      : event.rotation === 'two_teams' && event.sides ? event.sides.map((s) => s.score).join(' to ') : `${event.players} players`,
     formatDateTime(event.created_at),
   ];
   return (
