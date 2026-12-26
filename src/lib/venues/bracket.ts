@@ -6,7 +6,7 @@ export interface BracketRound {
 }
 
 /** The bracket in columns: one row of rounds for winners, and one for losers in double elimination. */
-export function bracketRounds(games: EventGame[]): { winners: BracketRound[]; losers: BracketRound[]; final: EventGame | null } {
+export function bracketRounds(games: EventGame[]): { winners: BracketRound[]; losers: BracketRound[]; finals: EventGame[] } {
   const rounds = (bracket: 'winners' | 'losers') => {
     const mine = games.filter((g) => g.bracket === bracket);
     const count = Math.max(0, ...mine.map((g) => g.round ?? 0));
@@ -22,9 +22,13 @@ export function bracketRounds(games: EventGame[]): { winners: BracketRound[]; lo
   return {
     winners: winners.map((list, i) => ({ title: winnersTitle(winners.length - 1 - i, i + 1), games: list })),
     losers: losers.map((list, i) => ({ title: i === losers.length - 1 ? 'Losers final' : `Losers round ${i + 1}`, games: list })),
-    final: games.find((g) => g.bracket === 'final') ?? null,
+    finals: games.filter((g) => g.bracket === 'final'),
   };
 }
+
+/** The final that follows this one, when the player from the winners side lost it. */
+export const secondFinal = (games: EventGame[], game: EventGame) =>
+  game.bracket === 'final' ? games.find((g) => g.bracket === 'final' && g.round! > game.round!) : undefined;
 
 /** A slot where someone goes through without playing. This is known from the start. */
 export const isBye = (game: EventGame) => game.sides.some((s) => s.is_empty);
@@ -39,7 +43,7 @@ export const isReady = (game: EventGame) =>
 export function standings(event: Pick<EventDetail, 'games' | 'bracket' | 'winner'>): { place: number; entry: number }[] {
   // The game that knocks someone out has nowhere for its loser to go
   const knockouts = event.games
-    .filter((g) => g.status === 'completed' && (event.bracket === 'single' || g.bracket !== 'winners'))
+    .filter((g) => g.status === 'completed' && (event.bracket === 'single' || g.bracket !== 'winners') && !secondFinal(event.games, g))
     .sort((a, b) => (b.position ?? 0) - (a.position ?? 0));
   const result = event.winner ? [{ place: 1, entry: event.winner }] : [];
   const total = new Set(event.games.flatMap((g) => g.sides.map((s) => s.entry)).filter((e) => e !== null)).size;

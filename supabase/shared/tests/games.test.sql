@@ -207,11 +207,10 @@ BEGIN
           total := total + 1;
         END LOOP;
         IF (SELECT status FROM events WHERE id = e) <> 'completed' OR event_winner(e) IS NULL THEN RAISE EXCEPTION 'FAILED: % with % never finished', b, n; END IF;
-        IF total <> (CASE b WHEN 'single' THEN n - 1 ELSE 2 * n - 2 END) THEN RAISE EXCEPTION 'FAILED: % with % took % games', b, n, total; END IF;
-        -- Everyone but the last two has lost once, or twice in double
+        IF total <> (CASE b WHEN 'single' THEN n - 1 ELSE 2 * n - 2 + (SELECT count(*) FROM games y WHERE y.event_id = e AND y.bracket = 'final' AND y.round = 2) END) THEN RAISE EXCEPTION 'FAILED: % with % took % games', b, n, total; END IF;
+        -- Everyone but the winner has lost once, or twice in double
         IF EXISTS (SELECT 1 FROM generate_series(1, n) x LEFT JOIN (SELECT s.entry, count(*) AS losses FROM games y JOIN game_sides s ON s.game_id = y.id AND NOT s.won WHERE y.event_id = e GROUP BY 1) l ON l.entry = x
-          WHERE x <> event_winner(e) AND coalesce(l.losses, 0) <> (CASE b WHEN 'single' THEN 1 ELSE 2 END)
-            AND x <> (SELECT s.entry FROM games y JOIN game_sides s ON s.game_id = y.id AND NOT s.won WHERE y.event_id = e AND y.winner_game IS NULL AND y.status = 'completed'))
+          WHERE x <> event_winner(e) AND coalesce(l.losses, 0) <> (CASE b WHEN 'single' THEN 1 ELSE 2 END))
           THEN RAISE EXCEPTION 'FAILED: % with %: wrong number of losses', b, n; END IF;
         IF mode = 'favourites' AND (event_winner(e) <> 1 OR NOT EXISTS (SELECT 1 FROM games y JOIN game_sides s ON s.game_id = y.id WHERE y.event_id = e AND y.winner_game IS NULL AND s.entry = 2 AND y.status = 'completed'))
           THEN RAISE EXCEPTION 'FAILED: % with %: top seeds did not meet in the final', b, n; END IF;
@@ -243,6 +242,26 @@ SELECT pg_temp.expect('undo the final', 'manager', pg_temp.unrack('b', 3, 1), ''
 SELECT pg_temp.expect('ending early keeps what was played', 'manager', format('select end_event(%s)::text', pg_temp.v('b')), '');
 SELECT pg_temp.expect('with no champion', 'player', pg_temp.detail('b', '{winner}'), '<null>');
 SELECT pg_temp.expect('no undo after ending early', 'manager', pg_temp.unrack('b', 1, 1), 'ERROR This event%');
+
+INSERT INTO v SELECT 'd', pg_temp.run('manager', pg_temp.start('tournament', ', p_option => ''double''', pg_temp.m('player', 1), pg_temp.g('t2', 2), pg_temp.g('t3', 3), pg_temp.g('t4', 4)));
+SELECT pg_temp.expect('double game ' || n, 'manager', pg_temp.rack('d', n, 1, 1), '') FROM generate_series(1, 5) n;
+SELECT pg_temp.expect('six games to start with', 'player', pg_temp.detail('d', '{games,6,round}'), '<null>');
+SELECT pg_temp.expect('the unbeaten player wins the final', 'manager', pg_temp.rack('d', 6, 1, 1), '');
+SELECT pg_temp.expect('and the tournament', 'player', pg_temp.detail('d', '{winner}'), '1');
+SELECT pg_temp.expect('that was wrong', 'manager', pg_temp.unrack('d', 6, 1), '');
+SELECT pg_temp.expect('they lost it', 'manager', pg_temp.rack('d', 6, 1, 2), '');
+SELECT pg_temp.expect('so it goes on', 'player', pg_temp.detail('d', '{status}'), 'active');
+SELECT pg_temp.expect('with a second final', 'player', pg_temp.detail('d', '{games,6,round}'), '2');
+SELECT pg_temp.expect('same sides', 'player', pg_temp.detail('d', '{games,6,sides,0,entry}'), '1');
+SELECT pg_temp.expect('take the first one back', 'manager', pg_temp.unrack('d', 6, 1), '');
+SELECT pg_temp.expect('and the second is gone', 'player', pg_temp.detail('d', '{games,6,round}'), '<null>');
+SELECT pg_temp.expect('lost it again', 'manager', pg_temp.rack('d', 6, 1, 2), '');
+SELECT pg_temp.expect('second final', 'manager', pg_temp.rack('d', 7, 1, 1), '');
+SELECT pg_temp.expect('one loss is not out', 'player', pg_temp.detail('d', '{winner}'), '1');
+SELECT pg_temp.expect('the first final stands now', 'manager', pg_temp.unrack('d', 6, 1), 'ERROR The next match%');
+SELECT pg_temp.expect('undo the second', 'manager', pg_temp.unrack('d', 7, 1), '');
+SELECT pg_temp.expect('the other one wins it', 'manager', pg_temp.rack('d', 7, 1, 2), '');
+SELECT pg_temp.expect('it is over', 'player', pg_temp.detail('d', '{status}'), 'completed');
 
 -- Game types
 SELECT pg_temp.expect('manager adds a game', 'manager', format('insert into game_types (place_id, name) values (%s, ''Banks'')', pg_temp.v('house')), '1 rows');

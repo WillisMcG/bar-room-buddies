@@ -1,10 +1,12 @@
 'use client';
 
+import Link from 'next/link';
 import { Trophy, Undo2 } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import Section from '@/components/ui/Section';
 import type { EventActions } from '@/hooks/useEvent';
+import { secondFinal } from '@/lib/venues/bracket';
 import Saving from './Saving';
 import TeamPlayers from './TeamPlayers';
 import {
@@ -17,6 +19,7 @@ export default function RackScorer({ event, game, actions }: { event: EventDetai
   const canPlay = event.status === 'active' && game.status === 'scheduled' && event.can_score && !pending;
   const winner = game.sides.find((s) => s.won);
   const racks = game.racks.length;
+  const next = secondFinal(event.games, game);
 
   return (
     <>
@@ -50,6 +53,12 @@ export default function RackScorer({ event, game, actions }: { event: EventDetai
           : canPlay ? <span className="text-gray-500">Tap whoever won {event.format === 'single' ? 'the game' : `rack ${racks + 1}`}</span>
             : winner ? <span className="font-semibold text-gray-900 dark:text-white">{winner.name} wins</span> : null}
       </p>
+      {next && (
+        <p className="text-sm text-center text-gray-600 dark:text-gray-300 mb-4">
+          Both have lost once now.{' '}
+          <Link href={`/venues/${event.place_id}/events/${event.id}/${next.id}`} className="font-semibold text-green-700 dark:text-green-400">Go to the second final</Link>
+        </p>
+      )}
       {actions.error && <p role="alert" className="text-sm text-red-500 text-center mb-4">{actions.error}</p>}
 
       {racks > 0 && game.can_change && !event.ended_early && !pending && (

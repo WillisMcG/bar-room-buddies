@@ -44,7 +44,7 @@ function GameList({ event, title, games, hrefOf }: { event: EventDetail; title: 
 
 export default function TournamentView({ event, actions }: { event: EventDetail; actions: EventActions }) {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('bracket');
-  const { winners, losers, final } = bracketRounds(event.games);
+  const { winners, losers, finals } = bracketRounds(event.games);
   const real = event.games.filter((g) => !isBye(g));
   const done = real.filter((g) => g.status === 'completed');
   const nameOf = (entry: number) => event.entries.find((e) => e.entry === entry)?.name;
@@ -100,7 +100,14 @@ export default function TournamentView({ event, actions }: { event: EventDetail;
             <>
               <Section title="Winners side"><BracketTree event={event} rounds={winners} hrefOf={hrefOf} /></Section>
               <Section title="Losers side"><BracketTree event={event} rounds={losers} hrefOf={hrefOf} /></Section>
-              {final && <Section title="Grand final"><BracketTree event={event} rounds={[{ title: 'Winner takes it', games: [final] }]} hrefOf={hrefOf} /></Section>}
+              {finals.length > 0 && (
+                <Section title="Grand final">
+                  <p className="mb-2 text-xs text-gray-500">
+                    {finals.length > 1 ? 'Both have lost once, so the second final decides it.' : 'If the player from the winners side loses, a second final decides it.'}
+                  </p>
+                  <BracketTree event={event} rounds={finals.map((game, i) => ({ title: i === 0 ? 'Final' : 'Second final', games: [game] }))} hrefOf={hrefOf} />
+                </Section>
+              )}
             </>
           )}
         </>

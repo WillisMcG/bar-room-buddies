@@ -32,6 +32,11 @@ describe('standings', () => {
       ['losers', 1, 3, 4], ['losers', 2, 3, 2], ['final', 1, 3, 1]]);
     expect(standings({ games: list, bracket: 'double', winner: 3 }).map((s) => s.entry)).toEqual([3, 1, 2, 4]);
     expect(standings({ games: list, bracket: 'double', winner: 3 }).map((s) => s.place)).toEqual([1, 2, 3, 4]);
+    // The first final was not a second loss for 1, who then won the second
+    const two = games([['winners', 1, 1, 4], ['winners', 1, 2, 3], ['winners', 2, 1, 2],
+      ['losers', 1, 3, 4], ['losers', 2, 3, 2], ['final', 1, 3, 1], ['final', 2, 1, 3]]);
+    expect(standings({ games: two, bracket: 'double', winner: 1 }).map((s) => [s.place, s.entry])).toEqual([[1, 1], [2, 3], [3, 2], [4, 4]]);
+    expect(standings({ games: two.slice(0, 6).concat({ ...two[6], status: 'scheduled' }), bracket: 'double', winner: null }).map((s) => s.entry)).toEqual([2, 4]);
     expect(bracketRounds(list).losers.map((r) => r.title)).toEqual(['Losers round 1', 'Losers final']);
   });
 });

@@ -169,13 +169,14 @@ function tournamentFooter(event: EventDetail) {
 }
 
 function tournamentSlides(event: EventDetail): Slide[] {
-  const { winners, losers, final } = bracketRounds(event.games);
+  const { winners, losers, finals } = bracketRounds(event.games);
+  const final = finals[finals.length - 1];
   const real = event.games.filter((g) => !isBye(g));
   const subtitle = `${event.game}, ${formatLabel(event.format, event.target)}`;
   const progress = `${real.filter((g) => g.status === 'completed').length} of ${real.length} games played`;
   const sides = final && !event.winner ? bothSides(winners, losers) : null;
   const parts: { label: string; body: ReactNode; fills?: boolean }[] = sides ? [
-    { label: 'Double elimination', body: <TvBothSides event={event} {...sides} final={final!} />, fills: true },
+    { label: 'Double elimination', body: <TvBothSides event={event} {...sides} finals={finals} />, fills: true },
   ] : [
     ...bracketPages(winners).map((rounds) => ({ label: final ? 'Winners side' : '', rounds })),
     ...bracketPages(losers).map((rounds) => ({ label: 'Losers side', rounds })),
@@ -191,7 +192,7 @@ function tournamentSlides(event: EventDetail): Slide[] {
       ) : <TvBracket event={event} rounds={rounds} />,
     }));
   if (final && final.sides.every((s) => s.entry !== null)) {
-    parts.push({ label: 'Grand final', body: <MatchSlide event={event} game={final} /> });
+    parts.push({ label: finals.length > 1 ? 'Second final' : 'Grand final', body: <MatchSlide event={event} game={final} /> });
   }
   return parts.map(({ label, body, fills }, i) => ({
     key: `${event.id}-${i}`,

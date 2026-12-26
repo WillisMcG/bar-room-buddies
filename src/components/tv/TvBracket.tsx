@@ -98,11 +98,11 @@ export function SideLabel({ side }: { side: 'winners' | 'losers' }) {
  * Double elimination: the winners side above the losers side, and lines from
  * both to the grand final. The bottom right corner is left to the QR code.
  */
-export function TvBothSides({ event, winners, losers, final }: {
+export function TvBothSides({ event, winners, losers, finals }: {
   event: EventDetail;
   winners: BracketRound[];
   losers: BracketRound[];
-  final: EventGame;
+  finals: EventGame[];
 }) {
   const rows = [rowsOf(winners), rowsOf(losers)];
   const box = { event, small: rows[0] + rows[1] > 6, stacked: true };
@@ -122,7 +122,13 @@ export function TvBothSides({ event, winners, losers, final }: {
           <div className="absolute inset-x-0 bottom-[calc(50%+3.25rem)] flex items-center justify-center gap-2 text-2xl font-black text-yellow-400">
             <Trophy className="h-8 w-8" /> Grand final
           </div>
-          <GameBox {...box} small={false} game={final} />
+          <GameBox {...box} small={false} game={finals[0]} />
+          {finals[1] && (
+            <div className="absolute inset-x-0 top-[calc(50%+2.75rem)]">
+              <p className="mb-3 text-center text-xl font-black text-yellow-400">Second final</p>
+              <GameBox {...box} small={false} game={finals[1]} />
+            </div>
+          )}
         </div>
       </section>
       <section className="flex min-h-0">
