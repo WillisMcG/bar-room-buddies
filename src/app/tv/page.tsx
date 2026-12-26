@@ -9,7 +9,20 @@ import { getTvScreen, tvIdentity, tvLabel, type TvScreen } from '@/lib/venues/tv
 const REFRESH_MS = 4000;
 const SLIDE_MS = 15000;
 /** A TV stays on for weeks, so it picks up new versions of the app by itself. */
+const VERSION_MS = 60 * 1000;
+/** Starts fresh now and then, in case something got stuck. */
 const RELOAD_MS = 6 * 60 * 60 * 1000;
+
+/** The version now published. Null when it cannot be read, such as on a Wi-Fi sign-in page. */
+async function publishedVersion(): Promise<string | null> {
+  try {
+    const res = await fetch('/tv/version', { cache: 'no-store' });
+    const text = res.ok ? await res.text() : '';
+    return /^\d+$/.test(text) ? text : null;
+  } catch {
+    return null;
+  }
+}
 
 /** What a venue's TV shows. It has no account: a manager connects it by scanning its code. */
 export default function TvPage() {
@@ -57,6 +70,18 @@ export default function TvPage() {
       clearInterval(slides);
       clearInterval(reload);
     };
+  }, []);
+
+  useEffect(() => {
+    let current: string | null = null;
+    const check = async () => {
+      const latest = await publishedVersion();
+      if (latest && current && latest !== current) window.location.reload();
+      current ??= latest;
+    };
+    void check();
+    const timer = setInterval(() => void check(), VERSION_MS);
+    return () => clearInterval(timer);
   }, []);
 
   // Keep the screen on, where the browser allows it
