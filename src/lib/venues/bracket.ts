@@ -63,6 +63,30 @@ export function standings(event: Pick<EventDetail, 'games' | 'bracket' | 'winner
   return [...result, ...places.sort((a, b) => a.place - b.place)];
 }
 
+const isOver = (round: BracketRound) => round.games.every((g) => isBye(g) || g.status === 'completed');
+
+export const rowsOf = (rounds: BracketRound[]) => Math.max(0, ...rounds.map((r) => r.games.length));
+
+/**
+ * Double elimination on one screen, or null while it is too big for that.
+ * Rounds that are over make room for the ones still to come.
+ */
+export function bothSides(winners: BracketRound[], losers: BracketRound[]): { winners: BracketRound[]; losers: BracketRound[] } | null {
+  let w = winners;
+  let l = losers;
+  if (l.length === 0) return null;
+  while (rowsOf(w) + rowsOf(l) > 8 || w.length > 5 || l.length > 5) {
+    // The side that takes the most room gives first
+    const sides = [{ side: 'w', rounds: w }, { side: 'l', rounds: l }]
+      .filter(({ rounds }) => rounds.length > 1 && isOver(rounds[0]))
+      .sort((a, b) => Math.max(rowsOf(b.rounds), b.rounds.length) - Math.max(rowsOf(a.rounds), a.rounds.length));
+    if (sides.length === 0) return null;
+    if (sides[0].side === 'w') w = w.slice(1);
+    else l = l.slice(1);
+  }
+  return { winners: w, losers: l };
+}
+
 const MAX_ROWS = 4;
 
 /**
@@ -71,7 +95,7 @@ const MAX_ROWS = 4;
  */
 export function bracketPages(rounds: BracketRound[]): BracketRound[][] {
   let left = rounds;
-  while (left.length > 1 && left[0].games.length > MAX_ROWS && left[0].games.every((g) => isBye(g) || g.status === 'completed')) {
+  while (left.length > 1 && left[0].games.length > MAX_ROWS && isOver(left[0])) {
     left = left.slice(1);
   }
   const parts = Math.ceil((left[0]?.games.length ?? 0) / MAX_ROWS);

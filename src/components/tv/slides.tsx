@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Crown, Trophy } from 'lucide-react';
 import { TEAM_COLORS } from '@/components/events/TeamScore';
-import { bracketPages, bracketRounds, isBye, isReady, standings } from '@/lib/venues/bracket';
+import { bothSides, bracketPages, bracketRounds, isBye, isReady, standings } from '@/lib/venues/bracket';
 import {
   KIND_LABELS, ROTATIONS, formatLabel, inLine, type EventDetail, type EventGame, type Table,
 } from '@/lib/venues/events';
@@ -11,7 +11,7 @@ import FitName from './FitName';
 import { MatchSlide, matchFooter } from './MatchSlide';
 import { OpenTableSlide, openTableFooter } from './OpenTableSlide';
 import { RoundRobinSlide, TopScorers } from './RoundRobinSlide';
-import TvBracket from './TvBracket';
+import TvBracket, { SideLabel, TvBothSides } from './TvBracket';
 import { FooterCard, Names, Panel, Players, nameOf } from './parts';
 
 export interface Slide {
@@ -23,6 +23,8 @@ export interface Slide {
   body: ReactNode;
   /** The bottom row, next to the QR code. */
   footer: ReactNode;
+  /** Uses the bottom row too, and leaves room for the QR code itself. */
+  fills?: boolean;
 }
 
 const titleOf = (event: EventDetail) =>
@@ -171,16 +173,27 @@ function tournamentSlides(event: EventDetail): Slide[] {
   const real = event.games.filter((g) => !isBye(g));
   const subtitle = `${event.game}, ${formatLabel(event.format, event.target)}`;
   const progress = `${real.filter((g) => g.status === 'completed').length} of ${real.length} games played`;
-  const parts: { label: string; body: ReactNode }[] = [
-    ...bracketPages(winners).map((rounds) => ({ label: final ? 'Winners bracket' : '', rounds })),
-    ...bracketPages(losers).map((rounds) => ({ label: 'Losers bracket', rounds })),
+  const sides = final && !event.winner ? bothSides(winners, losers) : null;
+  const parts: { label: string; body: ReactNode; fills?: boolean }[] = sides ? [
+    { label: 'Double elimination', body: <TvBothSides event={event} {...sides} final={final!} />, fills: true },
+  ] : [
+    ...bracketPages(winners).map((rounds) => ({ label: final ? 'Winners side' : '', rounds })),
+    ...bracketPages(losers).map((rounds) => ({ label: 'Losers side', rounds })),
     // Leaves out the parts nobody has reached yet
   ].filter(({ rounds }) => rounds.some((r) => r.games.some((g) => g.sides.some((s) => s.entry !== null))))
-    .map(({ label, rounds }) => ({ label, body: <TvBracket event={event} rounds={rounds} /> }));
+    .map(({ label, rounds }) => ({
+      label,
+      body: label ? (
+        <div className="flex h-full gap-4">
+          <SideLabel side={label === 'Losers side' ? 'losers' : 'winners'} />
+          <div className="min-w-0 flex-1"><TvBracket event={event} rounds={rounds} /></div>
+        </div>
+      ) : <TvBracket event={event} rounds={rounds} />,
+    }));
   if (final && final.sides.every((s) => s.entry !== null)) {
     parts.push({ label: 'Grand final', body: <MatchSlide event={event} game={final} /> });
   }
-  return parts.map(({ label, body }, i) => ({
+  return parts.map(({ label, body, fills }, i) => ({
     key: `${event.id}-${i}`,
     topic: event.id,
     title: titleOf(event),
@@ -195,6 +208,7 @@ function tournamentSlides(event: EventDetail): Slide[] {
         <div className="min-h-0 min-w-0">{body}</div>
       </div>
     ) : body,
+    fills,
     footer: tournamentFooter(event),
   }));
 }

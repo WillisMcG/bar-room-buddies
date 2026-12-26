@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bracketPages, bracketRounds, standings } from './bracket';
+import { bothSides, bracketPages, bracketRounds, standings } from './bracket';
 import type { EventGame } from './events';
 
 type Row = [bracket: 'winners' | 'losers' | 'final', round: number, winner: number | null, loser: number | null];
@@ -50,6 +50,18 @@ describe('bracketPages', () => {
     const rounds = sizes(8, 4, 2, 1);
     rounds[0].games.forEach((g) => { g.status = 'completed'; });
     expect(shape(rounds)).toEqual([[4, 2, 1]]);
+  });
+  it('puts both sides on one screen, once they fit', () => {
+    const both = (done: number[], w: number[], l: number[]) => {
+      const [winners, losers] = [sizes(...w), sizes(...l)];
+      [winners, losers].forEach((side, i) => side.slice(0, done[i]).forEach((r) => r.games.forEach((g) => { g.status = 'completed'; })));
+      const result = bothSides(winners, losers);
+      return result && [result.winners, result.losers].map((side) => side.map((r) => r.games.length));
+    };
+    expect(both([0, 0], [4, 2, 1], [2, 2, 1, 1])).toEqual([[4, 2, 1], [2, 2, 1, 1]]);
+    expect(both([0, 0], [8, 4, 2, 1], [4, 4, 2, 2, 1, 1])).toBeNull();
+    expect(both([1, 1], [8, 4, 2, 1], [4, 4, 2, 2, 1, 1])).toEqual([[4, 2, 1], [4, 2, 2, 1, 1]]);
+    expect(both([0, 0], [4, 2, 1], [])).toBeNull();
   });
   it('handles no losers bracket', () => expect(bracketPages([])).toEqual([]));
 });

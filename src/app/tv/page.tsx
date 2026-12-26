@@ -116,8 +116,8 @@ export default function TvPage() {
               </div>
             </header>
             <main key={slide.key} className="min-h-0 flex-1">{slide.body}</main>
-            <footer className="mt-5 flex h-48 shrink-0 gap-3">
-              <div data-testid="tv-strip" className="flex min-w-0 flex-1 gap-3">{slide.footer}</div>
+            <footer className={slide.fills ? 'absolute bottom-8 right-8 flex h-48' : 'mt-5 flex h-48 shrink-0 gap-3'}>
+              {!slide.fills && <div data-testid="tv-strip" className="flex min-w-0 flex-1 gap-3">{slide.footer}</div>}
               {data.code && (
                 <div data-testid="tv-qr" className="ml-3 flex w-40 shrink-0 flex-col justify-between text-center">
                   <p className="text-lg font-semibold leading-tight">Scan to check in</p>

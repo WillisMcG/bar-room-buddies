@@ -98,8 +98,8 @@ export default function TournamentView({ event, actions }: { event: EventDetail;
         <>
           {losers.length === 0 ? <BracketTree event={event} rounds={winners} hrefOf={hrefOf} /> : (
             <>
-              <Section title="Winners bracket"><BracketTree event={event} rounds={winners} hrefOf={hrefOf} /></Section>
-              <Section title="Losers bracket"><BracketTree event={event} rounds={losers} hrefOf={hrefOf} /></Section>
+              <Section title="Winners side"><BracketTree event={event} rounds={winners} hrefOf={hrefOf} /></Section>
+              <Section title="Losers side"><BracketTree event={event} rounds={losers} hrefOf={hrefOf} /></Section>
               {final && <Section title="Grand final"><BracketTree event={event} rounds={[{ title: 'Winner takes it', games: [final] }]} hrefOf={hrefOf} /></Section>}
             </>
           )}
