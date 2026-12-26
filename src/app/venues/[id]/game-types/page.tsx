@@ -94,7 +94,7 @@ export default function GameTypesPage() {
 
   return (
     <PageWrapper>
-      <BackLink href={`/venues/${id}/play`}>New Game</BackLink>
+      <BackLink href={`/venues/${id}/play`}>Play</BackLink>
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-xl font-bold text-gray-900 dark:text-white">Games and Rules</h1>
         {data?.canEdit && <Button size="sm" onClick={() => setEditing('new')}><Plus className="w-4 h-4 mr-1" /> Add Game</Button>}

@@ -60,7 +60,7 @@ export default function NewGamePage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const back = <BackLink href={`/venues/${id}/play`}>New Game</BackLink>;
+  const back = <BackLink href={`/venues/${id}/play/pool`}>Pool</BackLink>;
   const blocked = data && (!data.details ? 'You are not a member of this venue.'
     : data.details.venue.closed_at ? 'This venue is closed. No new games can be started.'
       : kind === 'tournament' && data.details.role === 'player' ? 'Only owners and managers can run tournaments.' : '');

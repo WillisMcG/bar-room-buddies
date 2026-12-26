@@ -9,13 +9,14 @@ import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import LoadState from '@/components/ui/LoadState';
 import { useLoad } from '@/hooks/useLoad';
-import { listEvents, type EventSummary } from '@/lib/venues/events';
+import { listEvents, listGameTypes, type EventSummary } from '@/lib/venues/events';
 
 const PAGE = 25;
 
 export default function HistoryPage() {
   const { id } = useParams<{ id: string }>();
   const { data: first, error, reload } = useLoad(useCallback(() => listEvents(id, { limit: PAGE }), [id]));
+  const { data: types } = useLoad(useCallback(() => listGameTypes(id), [id]));
   const [older, setOlder] = useState<EventSummary[][]>([]);
   const [moreError, setMoreError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -43,7 +44,7 @@ export default function HistoryPage() {
         <>
           <Card padding="none" className="divide-y divide-gray-100 dark:divide-gray-700 mb-4">
             {events.length === 0 && <p className="p-4 text-sm text-gray-500">No games yet.</p>}
-            {events.map((e) => <EventRow key={e.id} placeId={id} event={e} />)}
+            {events.map((e) => <EventRow key={e.id} placeId={id} event={e} types={types ?? []} />)}
           </Card>
           {moreError && <p role="alert" className="text-sm text-red-500 text-center mb-3">{moreError}</p>}
           {pages[pages.length - 1].length === PAGE && (
