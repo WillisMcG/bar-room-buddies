@@ -128,6 +128,32 @@ SELECT pg_temp.expect('a player cannot resume it', 'friend', format('select resu
 SELECT pg_temp.expect('the starter resumes', 'player', format('select resume_event(%s)::text', pg_temp.v('king_of_table')), '');
 SELECT pg_temp.expect('and plays on', 'player', pg_temp.play('king_of_table', 2, 1, 2), '');
 
+-- A table nobody uses ends by itself
+CREATE FUNCTION pg_temp.idle(p_key text, p_for interval) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE s text;
+BEGIN
+  ALTER TABLE events DISABLE TRIGGER events_updated_at;
+  EXECUTE format('UPDATE events SET updated_at = now() - %L::interval WHERE id = %s', p_for, pg_temp.v(p_key));
+  ALTER TABLE events ENABLE TRIGGER events_updated_at;
+  PERFORM close_idle_tables();
+  EXECUTE format('SELECT status || CASE WHEN completed_at < now() - interval ''3 hours'' THEN '' then'' ELSE '''' END FROM events WHERE id = %s', pg_temp.v(p_key)) INTO s;
+  RETURN s;
+END;
+$$;
+DO $$ BEGIN
+  ASSERT pg_temp.idle('king_of_table', '2 hours 59 minutes') = 'active', 'still in use';
+  ASSERT pg_temp.idle('king_of_table', '3 hours 1 minute') = 'completed then', 'ends when it was last used';
+  ASSERT pg_temp.idle('pairs', '4 hours') = 'cancelled then', 'no games, so nothing to keep';
+  ASSERT pg_temp.idle('m', '9 hours') NOT LIKE '%then', 'only open tables end';
+  ASSERT (SELECT count(*) FROM cron.job WHERE jobname = 'close-idle-tables' AND active) = 1, 'it is scheduled';
+END $$;
+SELECT pg_temp.expect('it kept its games again', 'player', pg_temp.detail('king_of_table', '{games,1,sides,0,won}'), '%');
+SELECT pg_temp.expect('nobody can call it', 'owner', 'select close_idle_tables()::text', 'ERROR permission%');
+SELECT pg_temp.expect('resume after it ended', 'player', format('select resume_event(%s)::text', pg_temp.v('king_of_table')), '');
+SELECT close_idle_tables();
+SELECT pg_temp.expect('resuming starts the 3 hours again', 'player', pg_temp.play('king_of_table', 3, 3, 4), 'ERROR The table%');
+SELECT pg_temp.expect('it is open', 'player', pg_temp.detail('king_of_table', '{status}'), 'active');
+
 -- Two players just keep playing; with three, round robin gives everyone the same games
 DO $$
 DECLARE e text; tab int[]; n int; r text;

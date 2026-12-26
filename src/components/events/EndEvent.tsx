@@ -8,7 +8,7 @@ import type { EventActions } from '@/hooks/useEvent';
 import { endEvent, type EventDetail } from '@/lib/venues/events';
 
 const KEEP = {
-  open_table: { button: 'End Table', text: 'Every game played counts. You can resume the table later.' },
+  open_table: { button: 'End Table', text: 'Every game played counts. A table also ends by itself 3 hours after it was last used.' },
   tournament: { button: 'End Early', text: 'The games played so far count, but nobody wins the tournament. This cannot be undone.' },
   team_round_robin: { button: 'End Early', text: 'The games played so far count, and the team ahead wins. This cannot be undone.' },
 };
