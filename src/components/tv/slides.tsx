@@ -3,15 +3,16 @@ import { Crown, Trophy } from 'lucide-react';
 import { TEAM_COLORS } from '@/components/events/TeamScore';
 import { bothSides, bracketPages, bracketRounds, isBye, isReady, standings } from '@/lib/venues/bracket';
 import {
-  KIND_LABELS, ROTATIONS, formatLabel, inLine, type EventDetail, type EventGame, type Table,
+  KIND_LABELS, formatLabel, inLine, rotationLabel, type EventDetail, type EventGame, type Table,
 } from '@/lib/venues/events';
-import { kingOf } from '@/lib/venues/open-table';
+import { kingOf, tableRecords } from '@/lib/venues/open-table';
 import type { TvScreen } from '@/lib/venues/tv';
 import FitName from './FitName';
 import { MatchSlide, matchFooter } from './MatchSlide';
 import { OpenTableSlide, openTableFooter } from './OpenTableSlide';
 import { RoundRobinSlide, TopScorers } from './RoundRobinSlide';
 import TvBracket, { SideLabel, TvBothSides } from './TvBracket';
+import { TwoTeamsSlide, twoTeamsFooter } from './TwoTeamsSlide';
 import { FooterCard, Names, Panel, Players, nameOf } from './parts';
 
 export interface Slide {
@@ -28,7 +29,7 @@ export interface Slide {
 }
 
 const titleOf = (event: EventDetail) =>
-  event.name ?? ROTATIONS.find((r) => r.value === event.state?.rotation)?.label ?? KIND_LABELS[event.kind];
+  event.name ?? rotationLabel(event.state?.rotation) ?? KIND_LABELS[event.kind];
 
 /** Where a waiting game will be played, as far as anyone can know. */
 const placeFor = (event: EventDetail) => (event.tables.length === 1 ? event.tables[0].name : 'First free table');
@@ -57,6 +58,8 @@ function Side({ event, entry, name, score, color, crown }: SideProps) {
 
 function TableCard({ label, event, game, large }: { label: string; event?: EventDetail; game?: EventGame; large: boolean }) {
   const state = event?.kind === 'open_table' ? event.state : null;
+  const twoTeams = state?.rotation === 'two_teams';
+  const totals = twoTeams ? tableRecords(event!) : [];
   const king = state && kingOf(event!)?.entry;
   return (
     <Panel data-testid="tv-table" tone={game || state ? 'green' : 'plain'} className="flex flex-col overflow-hidden p-4">
@@ -75,10 +78,10 @@ function TableCard({ label, event, game, large }: { label: string; event?: Event
             color={event!.kind === 'team_round_robin' ? TEAM_COLORS[s.side] : undefined}
           />
         ))}
-        {state && state.table.map((entry) => <Side key={entry} event={event!} entry={entry} name={nameOf(event!, entry)} crown={entry === king} />)}
+        {state && state.table.map((entry) => <Side key={entry} event={event!} entry={entry} name={nameOf(event!, entry)} crown={entry === king} score={totals.find((t) => t.entry === entry)?.points} />)}
         {!game && !state && <p className="text-center text-gray-500">Free</p>}
       </div>
-      {state && (
+      {state && !twoTeams && (
         <p className={`break-words leading-snug text-gray-300 ${large ? 'text-xl' : 'text-base'}`}>
           {state.queue.length > 0 ? `Next: ${state.queue.slice(0, large ? 3 : 1).map((entry) => nameOf(event!, entry)).join(', ')}` : 'Nobody waiting'}
         </p>
@@ -105,7 +108,7 @@ function TablesSlide({ data }: { data: TvScreen }) {
   return (
     <div className="grid h-full auto-rows-fr gap-4" style={{ gridTemplateColumns: `repeat(${columnsFor(count)}, minmax(0, 1fr))` }}>
       {data.tables.map((table) => <TableCard key={table.id} large={count <= 3} label={table.name} {...onTable(table)} />)}
-      {loose.map((event) => <TableCard key={event.id} large={count <= 3} label={KIND_LABELS[event.kind]} event={event} game={event.games.find((g) => g.status === 'scheduled')} />)}
+      {loose.map((event) => <TableCard key={event.id} large={count <= 3} label={event.state?.rotation === 'two_teams' ? event.game : KIND_LABELS[event.kind]} event={event} game={event.games.find((g) => g.status === 'scheduled')} />)}
     </div>
   );
 }
@@ -227,6 +230,7 @@ function eventSlides(event: EventDetail): Slide[] {
   if (event.kind === 'team_round_robin') {
     return [{ ...slide, subtitle: event.game, body: <RoundRobinSlide event={event} />, footer: roundRobinFooter(event) }];
   }
+  if (event.state?.rotation === 'two_teams') return [{ ...slide, body: <TwoTeamsSlide event={event} />, footer: twoTeamsFooter(event) }];
   if (event.kind === 'open_table') return [{ ...slide, body: <OpenTableSlide event={event} />, footer: openTableFooter(event) }];
   const game = event.games[0];
   return game ? [{ ...slide, body: <MatchSlide event={event} game={game} />, footer: matchFooter(event, game) }] : [];

@@ -18,8 +18,15 @@ const nouns = [
   'Last Calls', 'Long Shots', 'Sharp Shooters', 'Chalk Monsters',
 ];
 
-export function generateTeamName(): string {
+const cardNouns = [
+  'Bowers', 'Trump Cards', 'Loners', 'Card Sharks', 'Trick Takers', 'Wild Cards', 'Jokers', 'Aces',
+  'Bluffers', 'Shufflers', 'Dealers', 'High Bidders', 'Bad Hands', 'Stacked Decks', 'Pepper Shakers', 'Barn Burners',
+  'Hustlers', 'Underdogs', 'Night Owls', 'Last Calls', 'Long Shots', 'Bar Flies',
+];
+
+export function generateTeamName(sport: 'pool' | 'cards' = 'pool'): string {
   const adj = adjectives[Math.floor(Math.random() * adjectives.length)];
-  const noun = nouns[Math.floor(Math.random() * nouns.length)];
+  const list = sport === 'cards' ? cardNouns : nouns;
+  const noun = list[Math.floor(Math.random() * list.length)];
   return `The ${adj} ${noun}`;
 }

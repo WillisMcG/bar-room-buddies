@@ -8,20 +8,24 @@ import FormatFields, { parseTarget, type FormatValue } from '@/components/events
 import BackLink from '@/components/ui/BackLink';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
+import Choice from '@/components/ui/Choice';
 import Input from '@/components/ui/Input';
 import LoadState from '@/components/ui/LoadState';
 import Modal from '@/components/ui/Modal';
 import { useLoad } from '@/hooks/useLoad';
 import { getVenue } from '@/lib/venues/api';
-import { deleteGameType, formatLabel, listGameTypes, saveGameType, type GameType } from '@/lib/venues/events';
+import { SPORT_LABELS, deleteGameType, formatLabel, listGameTypes, saveGameType, type GameType, type Sport } from '@/lib/venues/events';
 
 function Editor({ placeId, type, onDone }: { placeId: string; type: GameType | null; onDone: () => void }) {
+  const [sport, setSport] = useState<Sport>(type?.sport ?? 'pool');
+  /** Cards only: the score a game goes to. Empty when it varies. */
+  const [playTo, setPlayTo] = useState(String(type?.target ?? ''));
   const [name, setName] = useState(type?.name ?? '');
   const [rules, setRules] = useState(type?.rules ?? '');
   const [format, setFormat] = useState<FormatValue>({ format: type?.format ?? 'single', target: String(type?.target ?? '') });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const target = parseTarget(format);
+  const target = sport === 'cards' ? (playTo === '' ? null : Number(playTo) >= 1 && Number(playTo) <= 500 ? Number(playTo) : undefined) : parseTarget(format);
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -41,11 +45,23 @@ function Editor({ placeId, type, onDone }: { placeId: string; type: GameType | n
       onSubmit={(e) => {
         e.preventDefault();
         if (target === undefined) return;
-        void run(() => saveGameType(placeId, type?.id ?? null, { name: name.trim(), format: format.format, target, rules: rules.trim() || null }));
+        void run(() => saveGameType(placeId, type?.id ?? null, { sport, name: name.trim(), format: sport === 'cards' ? 'single' : format.format, target, rules: rules.trim() || null }));
       }}
     >
       <Input id="type-name" label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
-      <FormatFields value={format} onChange={setFormat} />
+      {!type && (
+        <Choice label="Kind" options={[{ value: 'pool', label: 'Pool' }, { value: 'cards', label: 'Cards' }]} value={sport} onChange={setSport} />
+      )}
+      {sport === 'cards' ? (
+        <Input
+          id="play-to"
+          label="Played to (leave empty if it varies)"
+          inputMode="numeric"
+          value={playTo}
+          onChange={(e) => setPlayTo(e.target.value.replace(/\D/g, '').slice(0, 3))}
+          error={target === undefined ? 'Pick a number from 1 to 500' : undefined}
+        />
+      ) : <FormatFields value={format} onChange={setFormat} />}
       <div>
         <label htmlFor="type-rules" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Rules and how to win</label>
         <textarea
@@ -90,7 +106,7 @@ export default function GameTypesPage() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="font-medium text-gray-900 dark:text-white break-words">{t.name}</h2>
-                  <p className="text-xs text-gray-500">Usually {formatLabel(t.format, t.target).toLowerCase()}</p>
+                  <p className="text-xs text-gray-500">{t.sport === 'cards' ? [SPORT_LABELS.cards, t.target && `to ${t.target}`].filter(Boolean).join(', ') : `Usually ${formatLabel(t.format, t.target).toLowerCase()}`}</p>
                 </div>
                 {t.place_id && data.canEdit && <Button variant="secondary" size="sm" onClick={() => setEditing(t)}>Edit</Button>}
               </div>

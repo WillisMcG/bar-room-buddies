@@ -9,10 +9,11 @@ import LoadState from '@/components/ui/LoadState';
 import Section from '@/components/ui/Section';
 import Select from '@/components/ui/Select';
 import { useLoad } from '@/hooks/useLoad';
-import { listGameTypes, listRecords, type PersonRecord } from '@/lib/venues/events';
+import { listGameTypes, listRecords, type PersonRecord, type Sport } from '@/lib/venues/events';
 import { winRate } from '@/lib/venues/stats';
 
 const MIN_GAMES = 3;
+const isSport = (value: string): value is Sport => value === 'pool' || value === 'cards';
 const PERIODS = [
   { value: '', label: 'All time' },
   { value: '30', label: 'Last 30 days' },
@@ -21,11 +22,11 @@ const PERIODS = [
 
 export default function LeaderboardPage() {
   const { id } = useParams<{ id: string }>();
-  const [typeId, setTypeId] = useState('');
+  const [typeId, setTypeId] = useState('pool');
   const [days, setDays] = useState('');
   const { data: types } = useLoad(useCallback(() => listGameTypes(id), [id]));
   const { data: records, error, reload } = useLoad(useCallback(
-    () => listRecords(id, typeId || null, days ? new Date(Date.now() - Number(days) * 86_400_000).toISOString() : null),
+    () => listRecords(id, isSport(typeId) ? null : typeId || null, days ? new Date(Date.now() - Number(days) * 86_400_000).toISOString() : null, isSport(typeId) ? typeId : null),
     [id, typeId, days]
   ));
 
@@ -50,7 +51,7 @@ export default function LeaderboardPage() {
           aria-label="Game"
           value={typeId}
           onChange={(e) => setTypeId(e.target.value)}
-          options={[{ value: '', label: 'All games' }, ...(types ?? []).map((t) => ({ value: t.id, label: t.name }))]}
+          options={[{ value: 'pool', label: 'All pool' }, { value: 'cards', label: 'All cards' }, { value: '', label: 'All games' }, ...(types ?? []).map((t) => ({ value: t.id, label: t.name }))]}
         />
         <Select aria-label="Period" value={days} onChange={(e) => setDays(e.target.value)} options={PERIODS} />
       </div>

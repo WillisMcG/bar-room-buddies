@@ -28,9 +28,9 @@ export function Players({ event, entry, className = 'text-lg' }: { event: EventD
 export function Names({ event, entry }: { event: EventDetail; entry: number }) {
   const found = event.entries.find((e) => e.entry === entry);
   const players = found?.players.map((p) => p.name) ?? [];
-  const lines = players.length === 2 && !playersOf(event, entry) ? players : [found?.name ?? ''];
+  const lines = players.length > 1 && !playersOf(event, entry) ? players : [found?.name ?? ''];
   return (
-    <div className={`w-full font-extrabold leading-tight ${lines.length === 2 ? 'text-5xl' : 'text-6xl'}`}>
+    <div className={`w-full font-extrabold leading-tight ${lines.length > 1 ? 'text-5xl' : 'text-6xl'}`}>
       {lines.map((line, i) => <div key={i}><FitName>{line}</FitName></div>)}
       <Players event={event} entry={entry} className="mt-2 text-3xl" />
     </div>

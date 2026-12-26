@@ -5,6 +5,8 @@ export interface TableRecord {
   name: string;
   wins: number;
   losses: number;
+  /** Of every game added up. */
+  points: number;
 }
 
 const winners = (event: Pick<EventDetail, 'games'>) =>
@@ -16,7 +18,7 @@ export function tableRecords(event: Pick<EventDetail, 'games' | 'entries'>): Tab
     .map(({ entry, name }) => {
       const sides = event.games.flatMap((g) => g.sides).filter((s) => s.entry === entry);
       const wins = sides.filter((s) => s.won).length;
-      return { entry, name, wins, losses: sides.length - wins };
+      return { entry, name, wins, losses: sides.length - wins, points: sides.reduce((sum, s) => sum + s.score, 0) };
     })
     .sort((a, b) => b.wins - a.wins || a.losses - b.losses);
 }

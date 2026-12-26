@@ -21,7 +21,7 @@ export default function NewRoundRobinPage() {
   const router = useRouter();
   const { data, error: loadError, reload } = useLoad(useCallback(async () => {
     const [details, tables] = await Promise.all([getVenue(id), listTables(id)]);
-    return { details, tables };
+    return { details, tables: tables.filter((t) => t.sport === 'pool') };
   }, [id]));
   const details = data?.details;
   const [eventId] = useState(uuid);

@@ -14,11 +14,13 @@ import { useLoad } from '@/hooks/useLoad';
 import { generateTeamName } from '@/lib/team-names';
 import { getVenue, peopleIn } from '@/lib/venues/api';
 import {
-  ROTATIONS, joinLine, joinTable, leaveTable, listPairNames, pairKey, recordTableGame, resumeEvent, setTable, undoTableGame, type EventDetail,
+  hasFinalScore, joinLine, joinTable, leaveTable, listPairNames, pairKey, recordTableGame, resumeEvent, rotationLabel, setTable, teamSize, undoTableGame,
+  type EventDetail, type FinalScore,
 } from '@/lib/venues/events';
 import { tableRecords } from '@/lib/venues/open-table';
 import EndEvent from './EndEvent';
 import EventTables from './EventTables';
+import FinalScoreDialog from './FinalScoreDialog';
 import PlayerPicker from './PlayerPicker';
 import RenamePair from './RenamePair';
 import Saving from './Saving';
@@ -27,7 +29,7 @@ import TeamPlayers from './TeamPlayers';
 interface AddToTableProps {
   event: EventDetail;
   actions: EventActions;
-  /** Set when this person joins a table for pairs and only needs a partner. */
+  /** Set when this person joins a table for teams and only needs partners. */
   joining?: string;
   onDone: () => void;
 }
@@ -38,16 +40,17 @@ function AddToTable({ event, actions, joining, onDone }: AddToTableProps) {
     return details && { details, pairNames };
   }, [event.place_id]));
   const [picked, setPicked] = useState<string[]>([]);
-  const [newName, setNewName] = useState(generateTeamName);
+  const [newName, setNewName] = useState(() => generateTeamName(event.sport));
   if (!data) return <LoadState error={error} retry={() => void reload()} />;
 
   const here = [...event.state!.table, ...event.state!.queue];
   const playing = new Set(event.entries.filter((e) => here.includes(e.entry)).flatMap((e) => e.players.map((p) => p.person)));
   const people = peopleIn(data.details).filter((p) => !playing.has(p.id) && p.id !== joining);
-  const size = event.mode === 'singles' || joining ? 1 : 2;
+  const teamOf = teamSize(event.mode);
+  const size = joining ? teamOf - 1 : teamOf;
   const chosen = picked.flatMap((id) => people.find((p) => p.id === id) ?? []);
   const pair = [...(joining ? [joining] : []), ...chosen.map((p) => p.id)];
-  // A pair keeps the name it already has at this venue
+  // A team keeps the name it already has at this venue
   const savedName = data.pairNames.get(pairKey(pair));
   const teamName = event.mode === 'singles' ? undefined : newName.trim();
   return (
@@ -55,7 +58,7 @@ function AddToTable({ event, actions, joining, onDone }: AddToTableProps) {
       <div className="max-h-[50vh] overflow-y-auto mb-4">
         <PlayerPicker placeId={event.place_id} people={people} picked={picked} onChange={(next) => setPicked(next.slice(-size))} reload={reload} />
       </div>
-      {event.mode !== 'singles' && pair.length === 2 && (
+      {event.mode !== 'singles' && pair.length === teamOf && (
         <div className="mb-4">
           {savedName
             ? <p className="text-sm text-gray-600 dark:text-gray-300">Team name: <span className="font-medium text-gray-900 dark:text-white">{savedName}</span></p>
@@ -65,9 +68,9 @@ function AddToTable({ event, actions, joining, onDone }: AddToTableProps) {
       <Button
         className="w-full"
         disabled={actions.busy || chosen.length !== size}
-        onClick={async () => { if (await actions.run(() => (joining ? joinLine(event.id, chosen[0], teamName) : joinTable(event.id, chosen, teamName)))) onDone(); }}
+        onClick={async () => { if (await actions.run(() => (joining ? joinLine(event.id, chosen, teamName) : joinTable(event.id, chosen, teamName)))) onDone(); }}
       >
-        {chosen.length < size ? (joining ? 'Pick your partner' : size === 1 ? 'Pick a player' : 'Pick two partners') : joining ? 'Join the Line' : 'Add to the Line'}
+        {chosen.length < size ? (joining ? (size === 1 ? 'Pick your partner' : 'Pick your two partners') : size === 1 ? 'Pick a player' : size === 2 ? 'Pick two partners' : 'Pick three partners') : joining ? 'Join the Line' : 'Add to the Line'}
       </Button>
       {actions.error && <p role="alert" className="mt-3 text-sm text-red-500">{actions.error}</p>}
     </>
@@ -89,14 +92,25 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
   const nameOf = (entry: number) => event.entries.find((e) => e.entry === entry)?.name ?? 'Former player';
   const scores = tableRecords(event);
   const winsOf = (entry: number) => scores.find((s) => s.entry === entry)?.wins ?? 0;
+  const pointsOf = (entry: number) => scores.find((s) => s.entry === entry)?.points ?? 0;
+  const scored = hasFinalScore(event);
+  const twoTeams = state.rotation === 'two_teams';
+  const team = teamSize(event.mode) === 3 ? 'Team' : teamSize(event.mode) === 2 ? 'Pair' : 'Player';
+  /** Who won, while their score is being typed. */
+  const [won, setWon] = useState<number | null>(null);
+  const otherSide = (entry: number) => state.table[state.table[0] === entry ? 1 : 0];
+  const save = (entry: number, score?: FinalScore) => {
+    setWon(null);
+    actions.save('table', entry, () => recordTableGame(event.id, played.length + 1, entry, otherSide(entry), score));
+  };
   const close = () => { setDialog(null); actions.clearError(); };
   const show = (which: 'add' | 'join' | 'pick') => { actions.clearError(); setNext([]); setDialog(which); };
 
   return (
     <>
-      <h1 className="text-xl font-bold text-gray-900 dark:text-white">Open Table</h1>
+      <h1 className="text-xl font-bold text-gray-900 dark:text-white">{twoTeams ? 'Two Teams' : 'Open Table'}</h1>
       <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
-        {event.game} · {ROTATIONS.find((r) => r.value === state.rotation)?.label}
+        {event.game}{event.sport === 'cards' && ` · ${teamSize(event.mode) * 2} handed`}{!twoTeams && ` · ${rotationLabel(state.rotation)}`}
       </p>
 
       {active ? (
@@ -107,14 +121,16 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
                 key={i}
                 data-testid={`side-${i + 1}`}
                 disabled={!canPlay || pending !== undefined}
-                onClick={() => actions.save('table', entry, () =>
-                  recordTableGame(event.id, played.length + 1, entry, state.table[1 - i]))}
+                onClick={() => (scored ? setWon(entry) : save(entry))}
                 className={`rounded-xl border-2 p-4 min-h-[8rem] flex flex-col items-center justify-center text-center bg-white dark:bg-gray-800 active:bg-green-50 dark:active:bg-green-900/30 ${
                   pending === entry ? 'border-green-600' : 'border-gray-200 dark:border-gray-700'
                 }`}
               >
                 <span className="font-semibold text-gray-900 dark:text-white break-words max-w-full">{nameOf(entry)}</span>
                 <TeamPlayers event={event} entry={entry} className="max-w-full" />
+                {twoTeams && (
+                  <span data-testid={`total-${i + 1}`} className="text-5xl font-bold tabular-nums text-gray-900 dark:text-white mt-2">{pointsOf(entry)}</span>
+                )}
                 <span className="text-xs text-gray-500 mt-1">{winsOf(entry)} win{winsOf(entry) === 1 ? '' : 's'} tonight</span>
               </button>
             ))}
@@ -139,16 +155,16 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
       {!dialog && actions.error && <p role="alert" className="text-sm text-red-500 text-center mb-4">{actions.error}</p>}
 
       {canPlay && (
-        <div className="grid grid-cols-2 gap-3 mb-6">
+        <div className={`grid gap-3 mb-6 ${twoTeams ? '' : 'grid-cols-2'}`}>
           <Button variant="secondary" disabled={!last || actions.busy || pending !== undefined} onClick={() => void actions.run(() => undoTableGame(event.id, last.position!))}>
             <Undo2 className="w-4 h-4 mr-1" /> Undo Last
           </Button>
-          <Button variant="secondary" disabled={pending !== undefined} onClick={() => show('pick')}>Change Who Plays</Button>
+          {!twoTeams && <Button variant="secondary" disabled={pending !== undefined} onClick={() => show('pick')}>Change Who Plays</Button>}
         </div>
       )}
 
-      {active && (
-        <Section title="In line" action={canPlay && <Button size="sm" variant="secondary" onClick={() => show('add')}>Add {event.mode === 'singles' ? 'Player' : 'Pair'}</Button>}>
+      {active && !twoTeams && (
+        <Section title="In line" action={canPlay && <Button size="sm" variant="secondary" onClick={() => show('add')}>Add {team}</Button>}>
           <Card padding="none" className="divide-y divide-gray-100 dark:divide-gray-700" data-testid="queue">
             {state.queue.length === 0 && <p className="p-4 text-sm text-gray-500">Nobody waiting.</p>}
             {state.queue.map((entry, i) => (
@@ -187,7 +203,7 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
                 <span className="block truncate">{s.name}</span>
                 <TeamPlayers event={event} entry={s.entry} />
               </span>
-              <span className="text-sm tabular-nums text-gray-600 dark:text-gray-300 shrink-0">{s.wins}–{s.losses}</span>
+              <span className="text-sm tabular-nums text-gray-600 dark:text-gray-300 shrink-0">{s.wins}–{s.losses}{scored && ` · ${s.points} points`}</span>
             </div>
           ))}
         </Card>
@@ -202,7 +218,7 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
               return (
                 <p key={g.id} className="px-4 py-2 text-sm text-gray-600 dark:text-gray-300">
                   <span className="text-gray-400 tabular-nums mr-2">{g.position}</span>
-                  <span className="font-medium text-gray-900 dark:text-white">{winner?.name}</span> beat {loser?.name}
+                  <span className="font-medium text-gray-900 dark:text-white">{winner?.name}</span> beat {loser?.name}{scored && ` ${winner?.score} to ${loser?.score}`}
                 </p>
               );
             })}
@@ -214,12 +230,19 @@ export default function OpenTableView({ event, actions }: { event: EventDetail; 
       <RenamePair event={event} actions={actions} />
       <EndEvent event={event} actions={actions} />
 
-      <Modal isOpen={dialog === 'add'} onClose={close} title={event.mode === 'singles' ? 'Add a player' : 'Add a pair'}>
+      <Modal isOpen={dialog === 'add'} onClose={close} title={`Add a ${team.toLowerCase()}`}>
         <AddToTable event={event} actions={actions} onDone={close} />
       </Modal>
-      <Modal isOpen={dialog === 'join'} onClose={close} title="Who is your partner?">
+      <Modal isOpen={dialog === 'join'} onClose={close} title={team === 'Team' ? 'Who are your partners?' : 'Who is your partner?'}>
         <AddToTable event={event} actions={actions} joining={profile?.id} onDone={close} />
       </Modal>
+      <FinalScoreDialog
+        winner={won === null ? null : nameOf(won)}
+        loser={won === null ? '' : nameOf(otherSide(won))}
+        playTo={event.play_to}
+        onClose={() => setWon(null)}
+        onSave={(score) => save(won!, score)}
+      />
       <Modal isOpen={dialog === 'pick'} onClose={close} title="Who plays now?">
         <div className="grid grid-cols-2 gap-2 mb-4 max-h-[50vh] overflow-y-auto">
           {[...state.table, ...state.queue].map((entry) => (

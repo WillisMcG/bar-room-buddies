@@ -20,7 +20,7 @@ function ChangeTables({ event, actions, onDone }: { event: EventDetail; actions:
   if (!tables) return <LoadState error={error} retry={() => void reload()} />;
   return (
     <>
-      <TablePicker tables={tables} single={event.kind === 'open_table'} value={picked} onChange={setPicked} />
+      <TablePicker tables={tables.filter((t) => t.sport === event.sport)} single={event.kind === 'open_table'} value={picked} onChange={setPicked} />
       <Button
         className="w-full"
         disabled={actions.busy}

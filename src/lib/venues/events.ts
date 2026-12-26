@@ -2,9 +2,11 @@ import { createClient } from '@/lib/supabase/client';
 import { unwrap } from './api';
 
 export type EventKind = 'match' | 'open_table' | 'tournament' | 'team_round_robin';
-export type Mode = 'singles' | 'doubles' | 'scotch_doubles';
+export type Mode = 'singles' | 'doubles' | 'scotch_doubles' | 'triples';
+export type Sport = 'pool' | 'cards';
 export type Format = 'single' | 'race_to' | 'best_of';
-export type Rotation = 'king_of_table' | 'winners_out' | 'round_robin' | 'straight_rotation';
+/** two_teams: the same two play all night, with no line. */
+export type Rotation = 'two_teams' | 'king_of_table' | 'winners_out' | 'round_robin' | 'straight_rotation';
 export type BracketType = 'single' | 'double';
 export type SideNumber = 1 | 2;
 
@@ -19,7 +21,13 @@ export const MODE_LABELS: Record<Mode, string> = {
   singles: 'Singles',
   doubles: 'Doubles',
   scotch_doubles: 'Scotch doubles',
+  triples: 'Teams of three',
 };
+
+export const SPORT_LABELS: Record<Sport, string> = { pool: 'Pool', cards: 'Cards' };
+
+/** How many people are on each side. */
+export const teamSize = (mode: Mode) => (mode === 'singles' ? 1 : mode === 'triples' ? 3 : 2);
 
 export const ROTATIONS: { value: Rotation; label: string; hint: string }[] = [
   { value: 'king_of_table', label: 'King of the Table', hint: 'Winner stays, next up challenges' },
@@ -27,6 +35,9 @@ export const ROTATIONS: { value: Rotation; label: string; hint: string }[] = [
   { value: 'round_robin', label: 'Round Robin', hint: 'Whoever has met least plays next' },
   { value: 'straight_rotation', label: 'Straight Rotation', hint: 'Both leave, next two play' },
 ];
+
+export const rotationLabel = (rotation?: Rotation) =>
+  rotation === 'two_teams' ? 'Two Teams' : ROTATIONS.find((r) => r.value === rotation)?.label;
 
 export const EIGHT_BALL = '22acd847-51b5-43f4-98c0-ebff66f23a51';
 
@@ -38,8 +49,10 @@ export interface GameType {
   id: string;
   /** Null for the ones every venue has. */
   place_id: string | null;
+  sport: Sport;
   name: string;
   format: Format;
+  /** For cards played one game at a time, the score a game usually goes to. */
   target: number | null;
   rules: string | null;
 }
@@ -62,6 +75,7 @@ export interface Table {
 }
 
 export interface TableStatus extends Table {
+  sport: Sport;
   /** By any event. */
   in_use: boolean;
 }
@@ -103,6 +117,9 @@ export interface EventDetail {
   kind: EventKind;
   name: string | null;
   game: string;
+  sport: Sport;
+  /** The usual winning score, when each game has a final score. */
+  play_to: number | null;
   mode: Mode;
   format: Format;
   target: number | null;
@@ -116,10 +133,10 @@ export interface EventDetail {
   can_score: boolean;
   can_manage: boolean;
   can_void: boolean;
-  /** Whether the venue has any tables set up. */
+  /** Whether the venue has any tables for this sport. */
   has_tables: boolean;
   /** The tables this event uses. */
-  tables: TableStatus[];
+  tables: Omit<TableStatus, 'sport'>[];
   /** The winning entry. */
   winner: number | null;
   /** Team round robin only. */
@@ -133,6 +150,8 @@ export interface EventSummary {
   kind: EventKind;
   name: string | null;
   game: string;
+  /** Open table only. */
+  rotation: Rotation | null;
   status: 'active' | 'completed';
   created_at: string;
   format: Format;
@@ -206,24 +225,24 @@ export async function countGames(placeId: string): Promise<number> {
   return count ?? 0;
 }
 
-/** Team names pairs already have here. The key is both ids, the smaller one first. */
+/** Names teams of two or three already have here, by pairKey. */
 export async function listPairNames(placeId: string): Promise<Map<string, string>> {
-  const pairs = await unwrap<{ person_a: string; person_b: string; name: string }[]>(
-    createClient().from('place_pairs').select('person_a, person_b, name').eq('place_id', placeId)
+  const pairs = await unwrap<{ person_a: string; person_b: string; person_c: string | null; name: string }[]>(
+    createClient().from('place_pairs').select('person_a, person_b, person_c, name').eq('place_id', placeId)
   );
-  return new Map(pairs.map((p) => [pairKey([p.person_a, p.person_b]), p.name]));
+  return new Map(pairs.map((p) => [pairKey([p.person_a, p.person_b, ...(p.person_c ? [p.person_c] : [])]), p.name]));
 }
 
 export const pairKey = (ids: string[]) => [...ids].sort().join(' ');
 
-export const listRecords = (placeId: string, gameTypeId: string | null = null, since: string | null = null) =>
-  rpc<PersonRecord[]>('place_records', { p_place_id: placeId, p_game_type_id: gameTypeId, p_since: since });
+export const listRecords = (placeId: string, gameTypeId: string | null = null, since: string | null = null, sport: Sport | null = null) =>
+  rpc<PersonRecord[]>('place_records', { p_place_id: placeId, p_game_type_id: gameTypeId, p_since: since, p_sport: sport });
 
 export const listGameTypes = async (placeId: string) => {
   const types = await unwrap<GameType[]>(
     createClient()
       .from('game_types')
-      .select('id, place_id, name, format, target, rules')
+      .select('id, place_id, sport, name, format, target, rules')
       .or(`place_id.is.null,place_id.eq.${placeId}`)
   );
   return types.sort((a, b) => Number(!!a.place_id) - Number(!!b.place_id)
@@ -250,12 +269,12 @@ export const startEvent = (event: NewEvent) =>
 export const saveGameType = (
   placeId: string,
   id: string | null,
-  values: Pick<GameType, 'name' | 'format' | 'target' | 'rules'>
+  { sport, ...values }: Pick<GameType, 'sport' | 'name' | 'format' | 'target' | 'rules'>
 ) => {
   const table = createClient().from('game_types');
   return unwrap(id
     ? table.update(values).eq('id', id).select('id').single()
-    : table.insert({ ...values, place_id: placeId }).select('id').single());
+    : table.insert({ ...values, sport, place_id: placeId }).select('id').single());
 };
 
 export const deleteGameType = (id: string) =>
@@ -263,11 +282,18 @@ export const deleteGameType = (id: string) =>
 
 // ── Scoring. Sending the same score twice is harmless, so these can be retried. ──
 
-export const recordRack = (gameId: string, number: number, side: SideNumber) =>
-  rpc<void>('record_rack', { p_game_id: gameId, p_number: number, p_side: side });
+/** The winner's score, then the loser's. Only for events where hasFinalScore. */
+export type FinalScore = [number, number];
+const scoreArgs = (score?: FinalScore) => (score ? { p_winner_score: score[0], p_loser_score: score[1] } : {});
 
-export const recordTableGame = (eventId: string, number: number, winner: number, loser: number) =>
-  rpc<void>('record_table_game', { p_event_id: eventId, p_number: number, p_winner: winner, p_loser: loser });
+/** Whether each game ends with a score for both sides: cards, unless a match is best of several. */
+export const hasFinalScore = (event: Pick<EventDetail, 'sport' | 'format'>) => event.sport === 'cards' && event.format === 'single';
+
+export const recordRack = (gameId: string, number: number, side: SideNumber, score?: FinalScore) =>
+  rpc<void>('record_rack', { p_game_id: gameId, p_number: number, p_side: side, ...scoreArgs(score) });
+
+export const recordTableGame = (eventId: string, number: number, winner: number, loser: number, score?: FinalScore) =>
+  rpc<void>('record_table_game', { p_event_id: eventId, p_number: number, p_winner: winner, p_loser: loser, ...scoreArgs(score) });
 
 export const recordResult = (gameId: string, winner: SideNumber, loserPoints: number) =>
   rpc<void>('record_game_result', { p_game_id: gameId, p_winner: winner, p_loser_points: loserPoints });
@@ -277,8 +303,8 @@ export const recordResult = (gameId: string, winner: SideNumber, loserPoints: nu
 export const listTables = (placeId: string) =>
   rpc<TableStatus[]>('place_tables', { p_place_id: placeId });
 
-export const addTable = (placeId: string, name: string) =>
-  unwrap(createClient().from('place_equipment').insert({ place_id: placeId, name }).select('id').single());
+export const addTable = (placeId: string, name: string, sport: Sport) =>
+  unwrap(createClient().from('place_equipment').insert({ place_id: placeId, name, sport }).select('id').single());
 
 export const renameTable = (id: string, name: string) =>
   unwrap(createClient().from('place_equipment').update({ name }).eq('id', id).select('id').single());
@@ -322,9 +348,9 @@ export const setTable = (eventId: string, one: number, two: number) =>
 export const joinTable = (eventId: string, players: Person[], teamName?: string) =>
   rpc<void>('join_table', { p_event_id: eventId, p_players: players.map((p) => playerRow(p, 0, teamName)) });
 
-/** Puts the person using the app in line, with a partner if the table plays pairs. */
-export const joinLine = (eventId: string, partner?: Person, teamName?: string) =>
-  rpc<void>('join_line', { p_event_id: eventId, p_partner: partner ? playerRow(partner, 0, teamName) : null });
+/** Puts the person using the app in line, with the rest of their team. */
+export const joinLine = (eventId: string, partners: Person[] = [], teamName?: string) =>
+  rpc<void>('join_line', { p_event_id: eventId, p_partner: partners.map((p) => playerRow(p, 0, teamName)) });
 
 export const leaveTable = (eventId: string, entry: number) =>
   rpc<void>('leave_table', { p_event_id: eventId, p_entry: entry });

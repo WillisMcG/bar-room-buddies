@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
-import { KIND_LABELS, formatLabel, type EventSummary } from '@/lib/venues/events';
+import { KIND_LABELS, formatLabel, rotationLabel, type EventSummary } from '@/lib/venues/events';
 import { formatDateTime } from '@/lib/utils';
 
 export default function EventRow({ placeId, event }: { placeId: string; event: EventSummary }) {
-  const title = event.sides ? event.sides.map((s) => s.name).join(' v ') : event.name ?? KIND_LABELS[event.kind];
+  const title = event.sides ? event.sides.map((s) => s.name).join(' v ') : event.name ?? (event.rotation === 'two_teams' ? rotationLabel(event.rotation) : KIND_LABELS[event.kind]);
   const details = [
     event.game,
     event.kind === 'match' ? formatLabel(event.format, event.target) : `${event.players} players`,
@@ -23,7 +23,7 @@ export default function EventRow({ placeId, event }: { placeId: string; event: E
           </span>
         )}
       </span>
-      {event.status === 'active' && <Badge variant="success">{event.kind === 'open_table' ? 'Open to join' : 'Playing'}</Badge>}
+      {event.status === 'active' && <Badge variant="success">{event.kind === 'open_table' && event.rotation !== 'two_teams' ? 'Open to join' : 'Playing'}</Badge>}
       <ChevronRight className="w-4 h-4 shrink-0 text-gray-400" />
     </Link>
   );
