@@ -4,15 +4,17 @@ import { useCallback, useState } from 'react';
 import { Undo2, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
+import Input from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
 import Section from '@/components/ui/Section';
 import LoadState from '@/components/ui/LoadState';
 import { useAuth } from '@/contexts/AuthContext';
 import type { EventActions } from '@/hooks/useEvent';
 import { useLoad } from '@/hooks/useLoad';
+import { generateTeamName } from '@/lib/team-names';
 import { getVenue, peopleIn } from '@/lib/venues/api';
 import {
-  ROTATIONS, joinLine, joinTable, leaveTable, recordTableGame, resumeEvent, setTable, undoTableGame, type EventDetail,
+  ROTATIONS, joinLine, joinTable, leaveTable, listPairNames, pairKey, recordTableGame, resumeEvent, setTable, undoTableGame, type EventDetail,
 } from '@/lib/venues/events';
 import { tableRecords } from '@/lib/venues/open-table';
 import EndEvent from './EndEvent';
@@ -31,24 +33,39 @@ interface AddToTableProps {
 }
 
 function AddToTable({ event, actions, joining, onDone }: AddToTableProps) {
-  const { data: details, error, reload } = useLoad(useCallback(() => getVenue(event.place_id), [event.place_id]));
+  const { data, error, reload } = useLoad(useCallback(async () => {
+    const [details, pairNames] = await Promise.all([getVenue(event.place_id), listPairNames(event.place_id)]);
+    return details && { details, pairNames };
+  }, [event.place_id]));
   const [picked, setPicked] = useState<string[]>([]);
-  if (!details) return <LoadState error={error} retry={() => void reload()} />;
+  const [newName, setNewName] = useState(generateTeamName);
+  if (!data) return <LoadState error={error} retry={() => void reload()} />;
 
   const here = [...event.state!.table, ...event.state!.queue];
   const playing = new Set(event.entries.filter((e) => here.includes(e.entry)).flatMap((e) => e.players.map((p) => p.person)));
-  const people = peopleIn(details).filter((p) => !playing.has(p.id) && p.id !== joining);
+  const people = peopleIn(data.details).filter((p) => !playing.has(p.id) && p.id !== joining);
   const size = event.mode === 'singles' || joining ? 1 : 2;
   const chosen = picked.flatMap((id) => people.find((p) => p.id === id) ?? []);
+  const pair = [...(joining ? [joining] : []), ...chosen.map((p) => p.id)];
+  // A pair keeps the name it already has at this venue
+  const savedName = data.pairNames.get(pairKey(pair));
+  const teamName = event.mode === 'singles' ? undefined : newName.trim();
   return (
     <>
       <div className="max-h-[50vh] overflow-y-auto mb-4">
         <PlayerPicker placeId={event.place_id} people={people} picked={picked} onChange={(next) => setPicked(next.slice(-size))} reload={reload} />
       </div>
+      {event.mode !== 'singles' && pair.length === 2 && (
+        <div className="mb-4">
+          {savedName
+            ? <p className="text-sm text-gray-600 dark:text-gray-300">Team name: <span className="font-medium text-gray-900 dark:text-white">{savedName}</span></p>
+            : <Input id="team-name" label="Team name" maxLength={60} value={newName} onChange={(e) => setNewName(e.target.value)} />}
+        </div>
+      )}
       <Button
         className="w-full"
         disabled={actions.busy || chosen.length !== size}
-        onClick={async () => { if (await actions.run(() => (joining ? joinLine(event.id, chosen[0]) : joinTable(event.id, chosen)))) onDone(); }}
+        onClick={async () => { if (await actions.run(() => (joining ? joinLine(event.id, chosen[0], teamName) : joinTable(event.id, chosen, teamName)))) onDone(); }}
       >
         {chosen.length < size ? (joining ? 'Pick your partner' : size === 1 ? 'Pick a player' : 'Pick two partners') : joining ? 'Join the Line' : 'Add to the Line'}
       </Button>
