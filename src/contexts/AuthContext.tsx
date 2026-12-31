@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, useCallback, type React
 import { createClient } from '@/lib/supabase/client';
 import { CURRENT_VENUE_KEY } from '@/lib/venues/api';
 import type { User } from '@supabase/supabase-js';
+import type { SocialProvider } from '@/lib/social';
 
 interface Profile {
   id: string;
@@ -17,8 +18,8 @@ interface AuthContextType {
   isAuthenticated: boolean;
   signUp: (email: string, password: string, displayName: string) => Promise<{ error: string | null }>;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
-  /** Leaves for Google, which sends the person back to the next page. */
-  signInWithGoogle: (next: string) => Promise<{ error: string | null }>;
+  /** Leaves for Google or Facebook, which sends the person back to the next page. */
+  signInWith: (provider: SocialProvider, next: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -120,10 +121,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const signInWithGoogle = async (next: string) => {
+  const signInWith = async (provider: SocialProvider, next: string) => {
     const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
+      provider,
+      options: { redirectTo: `${window.location.origin}/auth/callback?from=${provider}&next=${encodeURIComponent(next)}` },
     });
     return { error: error?.message ?? null };
   };
@@ -144,7 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated: !!user,
         signUp,
         signIn,
-        signInWithGoogle,
+        signInWith,
         signOut,
         refreshProfile,
       }}

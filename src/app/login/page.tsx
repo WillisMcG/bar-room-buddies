@@ -3,16 +3,17 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import GoogleButton from '@/components/auth/GoogleButton';
+import SocialButtons from '@/components/auth/SocialButtons';
 import { useAuth } from '@/contexts/AuthContext';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import { joinCodeIn, safeNext } from '@/lib/next-path';
+import { socialError } from '@/lib/social';
 import { getVenueForCode, type VenueBranding } from '@/lib/venues/api';
 
 interface LoginPageProps {
-  /** next: the page to open afterwards. failed: Google sign-in did not finish. */
-  searchParams: { next?: string; failed?: string };
+  /** next: the page to open afterwards. failed: signing in with the account named in from did not finish. */
+  searchParams: { next?: string; failed?: string; from?: string };
 }
 
 export default function LoginPage({ searchParams }: LoginPageProps) {
@@ -36,7 +37,7 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
 
   // UI state
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState(searchParams.failed ? 'Google sign-in did not finish. Try again.' : '');
+  const [error, setError] = useState(searchParams.failed ? socialError(searchParams.from, searchParams.failed) : '');
   const [signInEmailError, setSignInEmailError] = useState('');
   const [signInPasswordError, setSignInPasswordError] = useState('');
   const [signUpEmailError, setSignUpEmailError] = useState('');
@@ -222,7 +223,7 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
               </div>
             )}
 
-            <GoogleButton next={next} onError={setError} />
+            <SocialButtons next={next} onError={setError} />
 
             {/* Sign In Tab */}
             {activeTab === 'signin' && (
@@ -363,7 +364,7 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
 
         {/* Footer Text */}
         <p className="text-center text-xs text-gray-500 dark:text-gray-400 mt-6">
-          By signing in, you agree to our Terms of Service and Privacy Policy
+          <Link href="/privacy" className="underline">Privacy Policy</Link>
         </p>
       </div>
     </div>

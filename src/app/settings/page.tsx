@@ -93,6 +93,7 @@ export default function SettingsPage() {
             <div>
               <p className="text-sm font-medium text-gray-900 dark:text-white">Bar Room Buddies</p>
               <p className="text-xs text-gray-500">Version 0.1.0</p>
+              <Link href="/privacy" className="text-xs font-medium text-green-700 dark:text-green-400">Privacy Policy</Link>
             </div>
           </div>
         </Card>
